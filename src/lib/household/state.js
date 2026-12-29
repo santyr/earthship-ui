@@ -99,6 +99,59 @@ function validFieldMetadata(f, snapshot) {
    observed <= asOf && asOf < until && asOf - observed <= BigInt(f.max_age_seconds) * 1000000n &&
    (f.value_type !== 'enum' || f.value.length <= 128);
 }
+function validStatuses(statuses) {
+ return statuses !== null && typeof statuses === 'object' && !Array.isArray(statuses) &&
+   Object.entries(statuses).every(([key, status]) =>
+     reasonCode(key) && shape(status, ['available', 'reason']) &&
+     typeof status.available === 'boolean' &&
+     (status.available ? status.reason === null : reasonCode(status.reason)));
+}
+
+// Checkpoint references describe retained history, never a new history source.
+function validHistory(history, statuses) {
+ const keys = ['event_count', 'event_watermark', 'outcome_count', 'outcome_watermark'];
+ if (!subset(history, keys)) return false;
+ for (const [key, value] of Object.entries(history)) {
+   if (key.endsWith('_count') ? !Number.isSafeInteger(value) || value < 0 : value !== null && !digest(value)) return false;
+ }
+ if (statuses.history_checkpoint &&
+     (!statuses.history_checkpoint.available || !shape(history, keys) || history.event_watermark === null)) return false;
+ if (statuses.outcome_checkpoint) {
+   // state_outcome_checkpoint.py stores up to 64 pages of 24 reports.
+   return statuses.outcome_checkpoint.available && !!statuses.history_checkpoint &&
+     history.outcome_count > 0 && history.outcome_count <= 64 * 24 && history.outcome_watermark !== null;
+ }
+ return (history.outcome_count ?? 0) === 0 && history.outcome_watermark == null;
+}
+
+function validStateMetadata({ history, learning_status: learning, component_status: statuses, applicability }) {
+ if (!validStatuses(statuses) || statuses.observation_original?.available === false ||
+     !validHistory(history, statuses)) return false;
+ if (!shape(learning, ['promotion_allowed', 'reason']) || learning.promotion_allowed !== false ||
+     !reasonCode(learning.reason)) return false;
+ return subset(applicability, ['forecast_input_snapshot_id', 'current_snapshot_id', 'same_snapshot', 'products']) &&
+   (!Object.hasOwn(applicability, 'products') || validStatuses(applicability.products)) &&
+   (!Object.hasOwn(applicability, 'same_snapshot') || typeof applicability.same_snapshot === 'boolean') &&
+   ['forecast_input_snapshot_id', 'current_snapshot_id'].every(key =>
+     !Object.hasOwn(applicability, key) || digest(applicability[key]));
+}
+
+function validProductMetadata(p) {
+ if (p.schema !== 'earthship-forecast-product/v1' || !digest(p.feature_set_id) || !digest(p.configuration_id) ||
+     !Array.isArray(p.parent_ids) || p.parent_ids.length > 64 || !p.parent_ids.every(digest) ||
+     ![p.target, p.entity_id, p.physical_scope, p.unit, p.model_id].every(reference) ||
+     !['point', 'interval_total', 'interval_mean'].includes(p.temporal_kind) ||
+     (p.initial_value !== null && !Number.isFinite(p.initial_value)) ||
+     (p.reason !== null && !reasonCode(p.reason))) return false;
+ if (!shape(p.uncertainty, ['qualification', 'assumptions']) || !reference(p.uncertainty.qualification)) return false;
+ const a = p.uncertainty.assumptions;
+ return subset(a, ['nominal_bank_kwh', 'charge_completion_modeled', 'bank_epoch_id']) &&
+   (!Object.hasOwn(a, 'nominal_bank_kwh') ||
+     (Number.isFinite(a.nominal_bank_kwh) && a.nominal_bank_kwh > 0 && a.nominal_bank_kwh <= 10000)) &&
+   (!Object.hasOwn(a, 'charge_completion_modeled') || typeof a.charge_completion_modeled === 'boolean') &&
+   (a.bank_epoch_id == null || reference(a.bank_epoch_id));
+}
+
 function validProductGrid(p) {
  const origin = productClock(p.origin), horizon = productClock(p.horizon_end);
  const computed = productClock(p.computed_at), available = productClock(p.available_at), expiry = productClock(p.valid_until);
@@ -120,7 +173,7 @@ function validAdvisory(a,b,publishedAt){
  if(!shape(a,adviceKeys)||a.schema!=='earthship-household-advisory/v1'||a.automatic_actuation!==false||!b
   ||!digest(a.advisory_id)||!digest(a.policy_id)||!digest(a.bundle_id)||!digest(a.input_snapshot_id)||!time(b.valid_until)||a.bundle_id!==b.bundle_id||a.input_snapshot_id!==b.input_snapshot_id
   ||a.scenario_id!==null&&a.scenario_id!==b.scenario_id||!time(a.evaluated_at)||!time(a.valid_until)
-  ||!time(publishedAt)||Date.parse(a.evaluated_at)>Date.parse(publishedAt)||Date.parse(a.valid_until)>Date.parse(b.valid_until))return false;
+  ||!time(publishedAt)||productClock(a.evaluated_at)>productClock(publishedAt)||productClock(a.valid_until)>productClock(b.valid_until))return false;
  if(!Array.isArray(a.suggestions)||a.suggestions.length>8||a.suggestions.some(s=>!shape(s,['text','domains'])
   ||typeof s.text!=='string'||s.text.length>512||!Array.isArray(s.domains)||s.domains.some(d=>!['energy','thermal','ventilation','shades'].includes(d)))
   ||!Array.isArray(a.reasons)||a.reasons.length>32||a.reasons.some(r=>!reasonCode(r)))return false;
@@ -140,7 +193,7 @@ export async function parseHouseholdState(raw,{nowMs=Date.now()}={}){
   uniqueObjectKeys(raw);const v=JSON.parse(raw);
   if(!shape(v,keys)||v.schema!=='earthship-household-state/v1'||v.model_actuation_authority!=='none'||v.automatic_actuation!==false
    ||!digest(v.state_id)||v.previous_state_id!==null&&!digest(v.previous_state_id)||!Number.isSafeInteger(v.generation_sequence)||v.generation_sequence<1
-   ||!time(v.assembled_at)||!time(v.published_at)||Date.parse(v.assembled_at)>Date.parse(v.published_at)||Date.parse(v.published_at)>nowMs
+   ||!time(v.assembled_at)||!time(v.published_at)||productClock(v.assembled_at)>productClock(v.published_at)||Date.parse(v.published_at)>nowMs
    ||!/^[a-f0-9]{40}$/.test(v.producer_revision))return null;
   const wire=wireTree(raw);
   if(!await verifyWireIdentity(raw,wire,'state_id',v.state_id))return null;
@@ -159,26 +212,32 @@ export async function parseHouseholdState(raw,{nowMs=Date.now()}={}){
    if(!validFieldMetadata(f,s))return null;
   }
   if(!validSnapshotGroups(s))return null;
-  if(!subset(v.history,['event_count','outcome_count','event_watermark','outcome_watermark'])||!shape(v.learning_status,['promotion_allowed','reason'])||v.learning_status.promotion_allowed!==false
-   ||!subset(v.applicability,['forecast_input_snapshot_id','current_snapshot_id','same_snapshot','products']))return null;
+  if(!validStateMetadata(v))return null;
   const b=v.forecast;
   if(b!==null){
    const bundleKeys='schema bundle_id input_snapshot_id selection_id scenario_id origin computed_at available_at valid_until products component_status'.split(' ');
    if(b.schema==='earthship-forecast-bundle/v2')bundleKeys.push('weather');
-   if(!shape(b,bundleKeys)||!['earthship-forecast-bundle/v1','earthship-forecast-bundle/v2'].includes(b.schema)||!digest(b.bundle_id)||!digest(b.input_snapshot_id)||!digest(b.selection_id)
-    ||!time(b.origin)||!time(b.computed_at)||!time(b.available_at)||!time(b.valid_until)||Date.parse(b.origin)>Date.parse(b.computed_at)||Date.parse(b.computed_at)>Date.parse(b.available_at)||Date.parse(b.available_at)>=Date.parse(b.valid_until)||Date.parse(b.available_at)>Date.parse(v.published_at)||!Array.isArray(b.products)||b.products.length>64)return null;
+   if(!shape(b,bundleKeys)||!validStatuses(b.component_status)||!reference(b.scenario_id)||!['earthship-forecast-bundle/v1','earthship-forecast-bundle/v2'].includes(b.schema)||!digest(b.bundle_id)||!digest(b.input_snapshot_id)||!digest(b.selection_id)
+    ||!time(b.origin)||!time(b.computed_at)||!time(b.available_at)||!time(b.valid_until)||productClock(b.origin)>productClock(b.computed_at)||productClock(b.computed_at)>productClock(b.available_at)||productClock(b.available_at)>=productClock(b.valid_until)||productClock(b.available_at)>productClock(v.published_at)||!Array.isArray(b.products)||b.products.length>64)return null;
    const bundleWire=wire.fields.get('forecast');
    if(!await verifyWireIdentity(raw,bundleWire,'bundle_id',b.bundle_id))return null;
    if(b.schema==='earthship-forecast-bundle/v2'){
     const weatherWire=bundleWire.fields.get('weather'),detailWire=weatherWire.fields.get('detail');
     if(new TextEncoder().encode(raw.slice(detailWire.start,detailWire.end)).length>65536
      ||!await verifyWireIdentity(raw,weatherWire,'weather_id',b.weather.weather_id)||!validateSharedWeather(b.weather,b))return null;
+    const w = b.weather;
+    const [known, origin, computed, available, until] =
+      [w.known_at, w.origin, w.computed_at, w.available_at, w.valid_until].map(productClock);
+    if ([known, origin, computed, available, until].includes(null) ||
+        !(known <= origin && origin <= computed && computed <= available && available < until) ||
+        until > origin + 900000000n || productClock(w.detail.generatedAt) !== origin ||
+        ['computed_at', 'available_at', 'valid_until'].some(k => productClock(w[k]) > productClock(b[k]))) return null;
    }
    if(v.applicability.forecast_input_snapshot_id!==b.input_snapshot_id||v.applicability.current_snapshot_id!==s.snapshot_id||v.applicability.same_snapshot!==(b.input_snapshot_id===s.snapshot_id))return null;
    const selected=new Set();let productIndex=0;
    for(const p of b.products){
     const key=JSON.stringify([p.target,p.entity_id,p.physical_scope,p.unit,p.scenario_id]);
-    if(!shape(p,productKeys)||!shape(p.uncertainty,['qualification','assumptions'])||!subset(p.uncertainty.assumptions,['nominal_bank_kwh','charge_completion_modeled','bank_epoch_id'])||typeof p.uncertainty.qualification!=='string'||selected.has(key)||p.input_snapshot_id!==b.input_snapshot_id||p.scenario_id!==b.scenario_id||p.origin!==b.origin
+    if(!shape(p,productKeys)||!validProductMetadata(p)||selected.has(key)||p.input_snapshot_id!==b.input_snapshot_id||p.scenario_id!==b.scenario_id||p.origin!==b.origin
      ||!digest(p.product_id)||!Array.isArray(p.intervals)||p.intervals.length>576||!validProductGrid(p))return null;
     if(!await verifyWireIdentity(raw,bundleWire.fields.get('products').children[productIndex++],'product_id',p.product_id))return null;
     selected.add(key);
