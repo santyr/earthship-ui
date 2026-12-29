@@ -47,6 +47,8 @@ test('retained weather keeps its original scenario and snapshot when the live is
   const source = await parseHouseholdState(raw, { nowMs })
   const value = sharedDailyForecastPresentation(source, { nowMs })
   assert.equal(value.provenance.lineage.inputSnapshotId, source.forecast.input_snapshot_id)
+  assert.deepEqual(value.provenance.lineage.weather, { weatherId: source.forecast.weather.weather_id,
+    parentIds: source.forecast.weather.parent_ids })
   const saved = createLastWeatherForecast({ now: () => nowMs })
   saved.remember([{ name: 'forecast-daily', value }])
   nowMs = Date.parse(source.forecast.valid_until)
@@ -102,4 +104,22 @@ test('a short, expired or wrong-domain grid cannot masquerade as a 24-hour array
     assert.equal(row.available, false, problem)
     assert.deepEqual(row.points, [])
   }
+})
+
+test('weather references are bounded to the selected scenario and copied without detail', () => {
+  const weather = { weather_id: '1'.repeat(64), parent_ids: ['2'.repeat(64)],
+    input_snapshot_id: '3'.repeat(64), scenario_id: 'baseline', detail: { private: true } }
+  const bundle = { weather, input_snapshot_id: weather.input_snapshot_id,
+    selection_id: '4'.repeat(64), scenario_id: 'baseline' }
+  const project = w => forecastLineage({ ...bundle, weather: w }, [], { includeWeather: true })
+  const ref = project(weather).lineage.weather
+  assert.deepEqual(ref, { weatherId: weather.weather_id, parentIds: [...weather.parent_ids] })
+  assert.notEqual(ref.parentIds, weather.parent_ids)
+  assert.equal(forecastLineage(bundle).lineage.weather, undefined)
+  for (const bad of [{ scenario_id: 'other' }, { input_snapshot_id: '5'.repeat(64) },
+    { weather_id: 'raw' }, { parent_ids: [] }, { parent_ids: ['text'] },
+    { parent_ids: Array(65).fill('6'.repeat(64)) }]) {
+    assert.deepEqual(project({ ...weather, ...bad }), {})
+  }
+  assert.deepEqual(project(null), {})
 })
