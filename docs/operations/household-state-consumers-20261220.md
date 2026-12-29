@@ -7,6 +7,35 @@ the original rollout observations. The disabled flags in the December
 inventory describe the legacy branches at the recorded baseline. They do
 not prove that a service, Item, endpoint or external client is inactive.
 
+## Selection checked December 29 at 12:35 UTC
+
+HOME used publisher `a3b81413` with controller `cc4e4d40`. Both deployment
+hashes began with `2812b5fc`. The authority check matched all 658 source
+files and the shared store across 22 unit roles. Scheduled training can
+advance the selected deployment independently of the forecast issuer.
+
+At generation 29738 the confirmed root, openHAB projection and nine
+presentation views agreed on their shared identities. The views carried
+17 product references and the two weather views carried six weather
+parents each. All ten Denver daily PV totals matched the portions of
+500 selected intervals falling inside each day. This checks consistency
+for that issue. It does not measure forecast accuracy.
+
+The legacy advice response was expired. Use the shared household-advice
+presentation for current advice. In the seven-day reader review, 183
+counter samples across 11 invocations showed four loopback GETs to
+the legacy advice report between samples and three in initial totals.
+Each fell in a different interval with a recorded release check.
+No other origin appeared for that report. The GET counters cannot
+identify clients behind proxies, cover every restart gap or establish
+that a client acted on advice. Preserve the compatibility route.
+
+The active Shades view reported 26 preview slots, zero mappings and
+zero manual targets. Revision `831a9f8f` changes movement qualification
+and estimate labels in source. Neither the selected publisher nor the
+UI release `43d1bb3f` includes that revision. Recheck both independently
+before commissioning. No hardware authority follows from this review.
+
 ## Selection checked December 26 at 06:03 UTC
 
 HOME selected writer `a7452cf5` and controller `6177c277`. The issuer
