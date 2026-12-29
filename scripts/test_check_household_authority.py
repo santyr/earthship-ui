@@ -211,3 +211,96 @@ def test_installed_inventory_queries_both_analytics_families(monkeypatch):
 
     monkeypatch.setattr(audit.subprocess, 'check_output', query)
     assert audit.installed()['concrete_units'] == len(commands)
+
+
+SCORE = 'thermal-provisional-score.service'
+
+
+def deferred(stage='/release/final', pin='a' * 64):
+    root = f'{stage}/sources/openhab/scripts'
+    scorer = f'{root}/household_forecast_score.py'
+    return ('{ path=/usr/bin/python3 ; argv[]=/usr/bin/python3 '
+            f'{scorer} --defer-admission /usr/bin/python3 {root}/household_job_run.py '
+            '--production --minimum-mib 256 --preferred-mib 768 --tasks 24 --seconds 120 '
+            f'-- /venv/bin/python3.12 {scorer} --config /config.json --stage {stage} '
+            f'--deployment-sha256 {pin} --shared-state-store {STORE} ; ignore_errors=no }}')
+
+
+def test_deferred_scorer_is_one_worker():
+    commands, units = selection()
+    commands[SCORE] = deferred()
+    assert audit.verify_routes(commands, units, STORE, REVISION)['forecast_issuer'] == audit.ISSUER
+
+
+@pytest.mark.parametrize('old,new', [
+    ('--defer-admission', ''), ('--defer-admission', '--defer-admission --defer-admission'),
+    ('--production', '--publish'), ('--seconds 120', '--seconds 121'),
+    ('--tasks 24', '--tasks 25'), ('--preferred-mib 768', '--preferred-mib 1024'),
+    ('/release/', '/different/'), ('--stage /release', '--stage /other'),
+    ('-- /venv', '-- -- /venv'), ('--config', '--publish --config'),
+    ('--shared-state-store', 'household_forecast_score.py --shared-state-store'),
+    ('--shared-state-store', '--shared-state-store /shared --shared-state-store'),
+    ('--shared-state-store', '--publish --shared-state-store'),
+    ('--shared-state-store', 'household_job_run.py --shared-state-store'),
+    ('--shared-state-store', '--stage /other --shared-state-store'),
+])
+def test_broken_deferred_command_is_rejected(old, new):
+    commands, _ = selection()
+    commands[SCORE] = deferred().replace(old, new, 1)
+    with pytest.raises(ValueError):
+        audit.verify(commands)
+
+
+def test_defer_marker_cannot_hide_a_missing_entry_or_move_to_another_role():
+    for name in (SCORE, audit.CYCLE):
+        commands, _ = selection()
+        commands[name] += ' --defer-admission'
+        with pytest.raises(ValueError):
+            audit.verify(commands)
+
+
+@pytest.mark.parametrize('damage', ['none', 'different_stage', 'different_pin', 'missing_launcher'])
+def test_deferred_scorer_tracks_selected_release(tmp_path, damage):
+    from hashlib import sha256
+    commands, _, old = deployment(tmp_path)
+    path = tmp_path / 'deployment.json'
+    doc = json.loads(path.read_bytes())
+    for script in ('household_forecast_score.py', 'household_job_run.py'):
+        if damage == 'missing_launcher' and script == 'household_job_run.py':
+            continue
+        key = 'openhab/scripts/' + script
+        (tmp_path / 'sources' / key).write_bytes(b'# paired')
+        doc['source_manifest'][key] = sha256(b'# paired').hexdigest()
+    path.write_text(json.dumps(doc))
+    pin = sha256(path.read_bytes()).hexdigest()
+    commands[audit.CYCLE] = commands[audit.CYCLE].replace(old, pin)
+    commands[SCORE] = deferred('/other' if damage == 'different_stage' else str(tmp_path),
+                               old if damage == 'different_pin' else pin)
+    if damage == 'none':
+        assert audit.verify_release(commands, REVISION, pin)['source_files'] == 4
+    else:
+        with pytest.raises(ValueError, match='deferred score differs'):
+            audit.verify_release(commands, REVISION, pin)
+
+
+def test_deferred_archive_pair_is_complete():
+    commands, _ = selection()
+    suffix = ' --shared-archive-journal /journal --shared-archive-intent-sha256 ' + 'b' * 64
+    for tail in (suffix, suffix[:-1], ' --shared-archive-journal /journal', ' --retained-native'):
+        commands[SCORE] = deferred().replace(' ; ignore_errors', tail + ' ; ignore_errors')
+        if tail == suffix:
+            assert audit.verify(commands) == audit.ISSUER
+        else:
+            with pytest.raises(ValueError):
+                audit.verify(commands)
+
+
+def test_scorer_change_during_source_verification_is_rejected(monkeypatch):
+    commands, _ = selection()
+    after = dict(commands)
+    after[SCORE] = deferred()
+    snapshots = iter([({}, commands), ({}, after)])
+    monkeypatch.setattr(audit, '_installed_selection', lambda revision: next(snapshots))
+    monkeypatch.setattr(audit, 'verify_release', lambda *args: {})
+    with pytest.raises(ValueError, match='changed during verification'):
+        audit.installed_routes(REVISION, 'a' * 64)

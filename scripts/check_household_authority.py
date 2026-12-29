@@ -34,6 +34,41 @@ WORKERS = {word for words in selection.values() for word in words if word.endswi
 ANALYTICS_ROLES = {tokens[0] for name, tokens in selection.items() if name.startswith('energy-')}
 
 
+SCORE = 'thermal-provisional-score.service'
+
+
+def deferred_score(command):
+    """Recognize only the paired delay entry followed by its original worker."""
+    if '--defer-admission' not in command:
+        return None
+    prefix = '{ path=/usr/bin/python3 ; argv[]='
+    argv = command.removeprefix(prefix).split(';', 1)[0].split()
+    if (len(argv) not in (25, 29) or argv[:1] != ['/usr/bin/python3']
+            or not argv[1].endswith('/sources/openhab/scripts/household_forecast_score.py')):
+        raise ValueError('invalid deferred score entry')
+    stage = argv[1].removesuffix('/sources/openhab/scripts/household_forecast_score.py')
+    launcher = stage + '/sources/openhab/scripts/household_job_run.py'
+    expected = ['--defer-admission', '/usr/bin/python3', launcher, '--production',
+                '--minimum-mib', '256', '--preferred-mib', '768', '--tasks', '24',
+                '--seconds', '120', '--']
+    if (not stage.startswith('/') or argv[2:15] != expected
+            or not re.fullmatch(r'/[^\s;]+/python3(?:\.\d+)?', argv[15])
+            or argv[16:18] != [argv[1], '--config'] or not argv[18].startswith('/')
+            or argv[19:22] != ['--stage', stage, '--deployment-sha256']
+            or not re.fullmatch('[0-9a-f]{64}', argv[22])
+            or argv[23:24] != ['--shared-state-store'] or not argv[24].startswith('/')
+            or (len(argv) == 29 and (
+                argv[25] != '--shared-archive-journal' or not argv[26].startswith('/')
+                or argv[27] != '--shared-archive-intent-sha256'
+                or not re.fullmatch('[0-9a-f]{64}', argv[28])))
+            or command.count('argv[]=') > 1 or command.count('household_job_run.py') != 1
+            or any(command.count(flag) != 1 for flag in
+                   ('--defer-admission', '--config', '--stage', '--deployment-sha256'))
+            or argv.count('--') != 1):
+        raise ValueError('invalid deferred score launcher or worker')
+    return stage, argv[22]
+
+
 def verify(commands):
     if not selection.keys() <= commands.keys():
         raise ValueError('incomplete HOME service inventory')
@@ -41,6 +76,12 @@ def verify(commands):
         words = re.findall(r'(?:^|[\s/])([\w-]+\.py|--[\w-]+)(?=[\s;=]|$)', command)
         # Match the standalone CLI verb, never a lock or configuration filename.
         words.extend(token for token in command.split() if token in ANALYTICS_ROLES)
+        if '--defer-admission' in command:
+            if name != SCORE:
+                raise ValueError('unexpected deferred score role')
+            deferred_score(command)
+            # Only the validated delay entry is exempt from worker counting.
+            words.remove(selection[SCORE][0])
         required = selection.get(name, [])
         if any(words.count(word) != 1 for word in required):
             raise ValueError('missing or repeated selected command token: ' + name)
@@ -124,6 +165,12 @@ def verify_release(commands, revision, expected, issuer_pin=None):
     if issuer_pin is None:
         workers += (ISSUER,)
     files = _verify_stage(stage, expected, revision, commands, workers)
+    delayed = deferred_score(commands.get(SCORE, ''))
+    if delayed is not None:
+        if delayed != (str(stage), expected) or not {
+                'openhab/scripts/household_forecast_score.py',
+                'openhab/scripts/household_job_run.py'} <= files.keys():
+            raise ValueError('deferred score differs from selected deployment')
     report = dict(deployment_sha256=expected, source_files=len(files))
     if issuer_pin is not None:
         # A scheduled fit can move the model without replacing the issuer.
@@ -204,7 +251,7 @@ def installed_routes(revision, deployment_sha256=None, issuer_pin=None):
     if deployment_sha256 is not None:
         release = verify_release(commands, revision, deployment_sha256, issuer_pin)
         after, current = _installed_selection(revision)
-        if after != routes or any(current[name] != commands[name] for name in (ISSUER, CYCLE, CAPTURE, DELIVERY)):
+        if after != routes or any(current[name] != commands[name] for name in (ISSUER, CYCLE, CAPTURE, DELIVERY, SCORE)):
             raise ValueError('selected publisher changed during verification')
         routes['publisher'] = release
     return routes
