@@ -17,11 +17,33 @@ MAX_RECORDS=40000
 MAX_BYTES=640*1024
 
 
-def _entry(value):
-    if (not isinstance(value,dict) or value.get('schema')!='earthship-confirmed-production-weather-score/v1' or
+def _entry(value, *, shared_policy=None):
+    schema = ("earthship-confirmed-shared-weather-score/v1" if shared_policy else
+              "earthship-confirmed-production-weather-score/v1")
+    if (not isinstance(value,dict) or value.get('schema')!=schema or
             value.get('score_sha256')!=identity({k:v for k,v in value.items() if k!='score_sha256'}) or value.get('issued_prediction_used') is not True or
             any(value.get(k) is not False for k in ('model_retrained','local_coverage_qualified','probability_claim','automatic_actuation'))):
         raise ValueError('unchanged original production score required')
+    if shared_policy:
+        if value.get('publication_target') != 'household_shared_state' or value.get('score_policy_id') != shared_policy:
+            raise ValueError('shared weather publication and scoring policy required')
+        for key in ('emission_id', 'state_id', 'weather_id', 'evidence_id', 'issue_sha256', 'row_sha256'):
+            digest(value.get(key))
+        assessed = instant(value['assessed_at'])
+        if (assessed < instant(value['forecast']['target_end']) + timedelta(minutes=2) or
+                assessed < instant(value['observation']['available_at'])):
+            raise ValueError('mature shared observation required')
+        compatible = value.get('measurement_cohort_compatible')
+        if (value.get('status') not in ('scored', 'observation_cohort_mismatch') or
+                compatible is not (value['status'] == 'scored')):
+            raise ValueError('shared measurement status differs')
+        if compatible:
+            for key in ('production_prediction_sha256', 'model_sha256'):
+                if value['local'] is None:
+                    if value.get(key) is not None:
+                        raise ValueError('unexpected fallback model')
+                else:
+                    digest(value.get(key))
     if value.get('status')!='scored':return None
     args=dict(value['forecast']);pin=args.pop('input_sha256');frame=ForecastInput(**args);observation=value['observation'];ready=instant(observation['available_at'])
     if (frame.input_sha256!=pin or (observation['kind'],observation['target_start'],observation['target_end'])!=(frame.kind,frame.target_start,frame.target_end) or
@@ -94,6 +116,16 @@ def _scientific(rows,matched,subgroups,policy):
 
 
 def summarize_production_scores(records,*,policy,guard=lambda:None):
+    return _summarize(records, policy=policy, guard=guard, shared_policy=None)
+
+
+def summarize_shared_weather_scores(records, *, policy, score_policy_id, guard=lambda:None):
+    """Compare one retained shared scoring scope without converting original records."""
+    digest(score_policy_id)
+    return _summarize(records, policy=policy, guard=guard, shared_policy=score_policy_id)
+
+
+def _summarize(records, *, policy, guard, shared_policy):
     policy=_policy(policy)
     if not isinstance(records,(list,Iterator)) or isinstance(records,list) and len(records)>MAX_RECORDS:raise ValueError('bounded complete production score window required')
     seen=set();groups=defaultdict(list);incompatible=count=0
@@ -102,7 +134,13 @@ def summarize_production_scores(records,*,policy,guard=lambda:None):
         if count>MAX_RECORDS or not isinstance(value,dict):raise ValueError('bounded complete production score window required')
         pin=value.get('score_sha256')
         if pin in seen:raise ValueError('duplicate original production score')
-        seen.add(pin);entry=_entry(value)
+        seen.add(pin)
+        entry = _entry(value, shared_policy=shared_policy)
+        if shared_policy:
+            target = (value['issue_sha256'], value['row_sha256'])
+            if target in seen:
+                raise ValueError('duplicate shared publication target')
+            seen.add(target)
         if entry is None:incompatible+=1;continue
         f=entry['pair'].forecast;o=value['observation']
         # An older score lacking procedure metadata remains artifact-only;
@@ -127,5 +165,9 @@ def summarize_production_scores(records,*,policy,guard=lambda:None):
     body=dict(schema='earthship-production-weather-comparisons/v1',records=count,incompatible_records=incompatible,cohorts=cohorts,
         population='confirmed_original_production_hourly_outputs',weights='equal_local_target_dates_then_targets_then_original_forecast_origins_and_versions',
         assessment_policy_sha256=policy['policy_sha256'],aggregation_manifest={name:sha256(Path(__file__).with_name(name).read_bytes()).hexdigest() for name in ('production_reporting.py','probabilistic.py','probabilistic_evaluation.py','contracts.py','evidence.py')},scientific_qualification_changed=False,local_coverage_qualified=False,probability_claim=False,automatic_actuation=False)
+    if shared_policy:
+        body.update(schema='earthship-shared-weather-comparisons/v1',
+                    population='confirmed_household_shared_weather_hourly_outputs',
+                    score_policy_id=shared_policy, promotion_allowed=False)
     if len(canonical(body))>MAX_BYTES:raise ValueError('bounded complete production comparison report exceeded')
     body['summary_sha256']=identity(body);return body
