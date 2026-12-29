@@ -362,3 +362,58 @@ def test_case_variant_cannot_overlap_same_window():
     with pytest.raises(ValueError, match='overlapping'):
         evaluate_household_scenarios(snapshot={'snapshot_id':'a'*64}, selected_inputs={},
             scenario_specs=specs, models={}, policy={}, cache={}, guard=lambda: None)
+
+
+def test_joint_schedule_identity_survives_adapter_mutation_and_cache_replay():
+    """Synthetic fingerprints exercise routing only, without assigning physical gains."""
+    from household.codec import identity
+
+    def action(entity, domain):
+        return dict(entity_id=entity, domain=domain, effect_qualified=True,
+                    start='2026-12-28T13:00:00Z', end='2026-12-28T14:00:00Z')
+
+    fan = action('recirculation', 'fan')
+    vent = action('opening', 'vent')
+    shade = action('glazing', 'shade')
+    load = action('flexible', 'flexible_load')
+    schedules = {'baseline': [], 'fan': [fan], 'vent': [vent], 'shade': [shade],
+                 'load': [load], 'cooling': [fan, vent], 'joint': [fan, vent, shade, load],
+                 'same_joint': [fan, vent, shade, load]}
+    specs = [dict(scenario_id=name, input_snapshot_id='a' * 64, inputs={'action_schedule': rows})
+             for name, rows in schedules.items()]
+    original = copy.deepcopy(specs)
+    calls = []
+
+    def trace(name):
+        def evaluate(data):
+            fingerprint = identity({'schedule': data['action_schedule']})
+            calls.append((name, fingerprint))
+            data['action_schedule'].clear()
+            return fingerprint
+        return dict(model_id=name, dependencies=['action_schedule'], evaluate=evaluate)
+
+    def thermal(data):
+        assert data['solar_admission'] == identity({'schedule': data['action_schedule']})
+        return data['solar_admission']
+
+    def compare(data):
+        assert data['demand'] == data['thermal']
+        return 0
+
+    models = dict(demand=trace('demand'), solar_admission=trace('solar_admission'),
+                  thermal=dict(model_id='thermal', dependencies=['solar_admission', 'action_schedule'],
+                               evaluate=thermal),
+                  array_pv=dict(model_id='array', dependencies=[], evaluate=lambda d: 'fixed'),
+                  joint_effect=dict(model_id='joint', dependencies=['demand', 'thermal'], evaluate=compare))
+    cache = {}
+    for order in (specs, list(reversed(specs))):
+        results = evaluate_household_scenarios(snapshot={'snapshot_id': 'a' * 64}, selected_inputs={},
+            scenario_specs=order, models=models, policy={}, cache=cache, guard=lambda: None)
+        assert specs == original
+        for name, rows in schedules.items():
+            expected = identity({'schedule': rows})
+            for product in ('demand', 'solar_admission', 'thermal'):
+                assert results[name][product]['value'] == expected
+            assert results[name]['array_pv'] == results['baseline']['array_pv']
+            assert results[name]['joint_effect']['value'] == 0
+        assert len(calls) == len(set(calls)) == 14
