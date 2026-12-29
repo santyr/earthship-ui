@@ -3,10 +3,10 @@ from .state_storage import MAX_ARCHIVE_BYTES, MAX_READER_DRAIN_SECONDS, acquire_
 from pathlib import Path
 from contextlib import ExitStack
 from hashlib import sha256
-import os,secrets,fcntl,shutil
+import os,re,secrets,fcntl,shutil
 from .codec import canonical,identity,loads
 from .state_contracts import SCHEMA,MAX_STATE_BYTES,seal,validate_household_state
-from .state_fields import clock
+from .state_fields import DIGEST,clock
 from .state_storage import recover_pending_links,entries
 from .state_outcome_checkpoint import STATUS as OUTCOME_STATUS, OutcomeAttachmentUnavailable, OutcomeUpdate, read_checkpoint
 from household_observation import _private_file,_directory,_move_no_replace
@@ -16,6 +16,70 @@ from household_observation import _private_file,_directory,_move_no_replace
 # immutable candidate already exists in objects before this write starts.
 _POINTER_STAGE = '.state-current.next'
 _ADVICE_PARENT_STAGE='.state-'+sha256(b'earthship advice state parent').hexdigest()[:32]
+
+# Apply the current reader's status contract only to new publications. Retained
+# originals must remain readable under the contract they were issued with.
+def _public_statuses(statuses):
+    if not isinstance(statuses, dict):
+        raise ValueError('public status map required')
+    for name, status in statuses.items():
+        if (not _reason_code(name) or not isinstance(status, dict)
+                or set(status) != {'available', 'reason'} or type(status['available']) is not bool
+                or (status['reason'] is not None if status['available'] else not _reason_code(status['reason']))):
+            raise ValueError('public status requires availability and a stable reason')
+
+
+def _reason_code(value):
+    return isinstance(value, str) and re.fullmatch(r'[a-z][a-z0-9_]{0,95}', value) is not None
+
+
+def _public_reference(value):
+    # String.length in the installed JS reader counts UTF-16 code units.
+    return isinstance(value, str) and 0 < len(value.encode('utf-16-le')) <= 256
+
+
+def _public_forecast(bundle):
+    _public_statuses(bundle['component_status'])
+    if not _public_reference(bundle['scenario_id']):
+        raise ValueError('public status requires a bounded scenario reference')
+    for product in bundle['products']:
+        if (product['schema'] != 'earthship-forecast-product/v1'
+                or any(not _public_reference(product[k]) for k in
+                       ('target', 'entity_id', 'physical_scope', 'unit', 'model_id'))
+                or product['reason'] is not None and not _reason_code(product['reason'])):
+            raise ValueError('public status requires bounded product metadata')
+        uncertainty = product['uncertainty']
+        assumptions = uncertainty['assumptions']
+        if (not _public_reference(uncertainty['qualification'])
+                or not isinstance(assumptions, dict)
+                or not isinstance(assumptions.get('charge_completion_modeled', False), bool)
+                or (assumptions.get('bank_epoch_id') is not None
+                    and not _public_reference(assumptions['bank_epoch_id']))):
+            raise ValueError('public status requires typed product assumptions')
+
+
+def _publication_state(state, now):
+    v = validate_household_state(state, now=now)
+    links = v['applicability']
+    _public_statuses(v['component_status'])
+    _public_statuses(links.get('products', {}))
+    if v['forecast'] is not None:
+        _public_forecast(v['forecast'])
+    bank = v['snapshot']['operating_context'].get('bank_configuration')
+    if bank and bank['status'] == 'unavailable' and not _reason_code(bank['reason']):
+        raise ValueError('public status requires a bank reason code')
+    if ('same_snapshot' in links and type(links['same_snapshot']) is not bool
+            or any(k in links and (not isinstance(links[k], str) or not DIGEST.fullmatch(links[k]))
+                   for k in ('current_snapshot_id', 'forecast_input_snapshot_id'))):
+        raise ValueError('public status requires typed snapshot links')
+    if not _reason_code(v['learning_status']['reason']):
+        raise ValueError('public status requires a stable learning reason')
+    # The receiving JSON reader cannot represent larger integer counters exactly.
+    if v['generation_sequence'] >= 2**53 or any(
+            value >= 2**53 for key, value in v['history'].items() if key.endswith('_count')):
+        raise ValueError('public status counters must be safe integers')
+    return v
+
 
 def assemble_household_state(*,snapshot,forecast,advisories,history,applicability,previous_state,now,producer_revision=None,history_checkpoint=False,outcome_update=None,withdraw_outcome_checkpoint=False):
     if type(history_checkpoint) is not bool:raise ValueError('explicit history checkpoint status required')
@@ -41,6 +105,7 @@ def assemble_household_state(*,snapshot,forecast,advisories,history,applicabilit
     if outcome_bound:history_status[OUTCOME_STATUS]={'available':True,'reason':None}
     if forecast is not None:
         # A current snapshot is allowed to be newer, but forecast inputs stay frozen.
+        _public_statuses(applicability.get('products', {}))
         product_applicability=dict(applicability.get('products',{}));bank=snapshot['operating_context'].get('bank_configuration',{})
         if bank.get('status')=='declared':
             for p in forecast['products']:
@@ -63,7 +128,7 @@ def assemble_household_state(*,snapshot,forecast,advisories,history,applicabilit
             and previous_state['component_status'].get('observation_original') is not None):
         v['component_status']['observation_original']=previous_state['component_status']['observation_original']
         v=seal({k:x for k,x in v.items() if k!='state_id'},'state_id')
-    return validate_household_state(v,now=now)
+    return _publication_state(v, now)
 
 def read_current(store):
     p=Path(store)/'current.json'
@@ -175,7 +240,8 @@ def publish_household_state(state,*,store,expected_current_id,guard,maximum_stor
     if type(confirm_publication) is not bool or confirm_publication and not callable(clock_now):raise ValueError('explicit owner confirmation clock required')
     if before_pointer is not None and not callable(before_pointer):raise ValueError('explicit owner checkpoint callback required')
     if type(maximum_store_bytes) is not int or not 1<=maximum_store_bytes<=MAX_ARCHIVE_BYTES:raise ValueError('bounded state retention budget required')
-    v=validate_household_state(state,now=state['published_at']);encoded=canonical(v)
+    v = _publication_state(state, state['published_at'])
+    encoded = canonical(v)
     outcome_bound=OUTCOME_STATUS in v['component_status']
     if type(withdraw_outcome_checkpoint) is not bool or (withdraw_outcome_checkpoint and outcome_bound):
         raise ValueError('explicit outcome checkpoint withdrawal requires event-only state')

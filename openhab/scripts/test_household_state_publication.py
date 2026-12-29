@@ -59,3 +59,87 @@ class Publication(unittest.TestCase):
             original=Path(d)/'objects'/(a['state_id']+'.json');raw=original.read_bytes();os.link(original,original.parent/('.pending-'+'c'*32))
             b=self.state(a);publish_household_state(b,store=d,expected_current_id=a['state_id'],guard=lambda:None)
             self.assertEqual(read_current(d),b);self.assertEqual(original.read_bytes(),raw);self.assertEqual(original.stat().st_nlink,1)
+
+
+class PublicationStatusParity(unittest.TestCase):
+    def assemble(self, applicability, forecast=None):
+        return assemble_household_state(
+            snapshot=snapshot([]).to_dict(), forecast=forecast, advisories=None,
+            history={}, applicability=applicability, previous_state=None, now=NOW)
+
+    def test_malformed_product_status_is_refused_even_without_forecast(self):
+        for products in (None, [], {'storage': True},
+                         {'storage': {'available': 1, 'reason': None}},
+                         {'storage': {'available': False, 'reason': None}},
+                         {'storage': {'available': True, 'reason': 'old_reason'}},
+                         {'storage': {'available': False, 'reason': 'free text'}},
+                         {'storage': {'available': False, 'reason': 'a'*97}},
+                         {'storage': {'available': False, 'reason': 'missing', 'details': {}}},
+                         {'raw output': {'available': True, 'reason': None}}):
+            with self.subTest(products=products), self.assertRaises(ValueError):
+                self.assemble({'products': products})
+
+    def test_explicit_unavailable_is_preserved(self):
+        links = {'products': {'storage': {'available': False, 'reason': 'missing_bank'}}}
+        self.assertEqual(self.assemble(links)['applicability'], links)
+
+    def test_absent_forecast_does_not_allow_untyped_links(self):
+        for links in ({'same_snapshot': 1}, {'current_snapshot_id': []},
+                      {'forecast_input_snapshot_id': 'unspecified'}):
+            with self.subTest(links=links), self.assertRaises(ValueError):
+                self.assemble(links)
+
+    def test_invalid_metadata_cannot_replace_current_even_when_resealed(self):
+        from household.state_contracts import seal
+        with tempfile.TemporaryDirectory() as store:
+            current = self.assemble({})
+            publish_household_state(current, store=store, expected_current_id=None, guard=lambda: None)
+            for key, value in (
+                    ('learning_status', {'promotion_allowed': False, 'reason': {'raw': []}}),
+                    ('component_status', {'history': {'available': True, 'reason': 'stale'}}),
+                    ('applicability', {'products': {'thermal': {'available': False, 'reason': []}}}),
+                    ('history', {'event_count': 2**53}), ('generation_sequence', 2**53)):
+                candidate = dict(current, generation_sequence=2, previous_state_id=current['state_id'])
+                candidate[key] = value
+                del candidate['state_id']
+                candidate = seal(candidate, 'state_id')
+                with self.subTest(key=key), self.assertRaisesRegex(ValueError, 'public status'):
+                    publish_household_state(candidate, store=store, expected_current_id=current['state_id'],
+                                            guard=lambda: None)
+                self.assertEqual(read_current(store), current)
+
+    def test_bundle_status_uses_same_rules_as_root(self):
+        from pathlib import Path
+        from household.codec import loads
+        from household.forecast_contracts import seal_bundle
+        fixture = loads(Path('tests/fixtures/shared-state-forecast.json').read_bytes())
+        bundle = fixture['forecast']
+        del bundle['bundle_id']
+        bundle['component_status'] = {'thermal': {'available': False, 'reason': ['raw']}}
+        with self.assertRaisesRegex(ValueError, 'public status'):
+            assemble_household_state(
+                snapshot=fixture['snapshot'], forecast=seal_bundle(bundle), advisories=None,
+                history={}, applicability={}, previous_state=None, now=fixture['published_at'])
+
+    def test_product_metadata_is_checked_before_publication(self):
+        from pathlib import Path
+        from household.codec import loads
+        from household.forecast_contracts import seal_bundle, seal_product
+        fixture = loads(Path('tests/fixtures/shared-state-forecast.json').read_bytes())
+        bundle = fixture['forecast']
+        del bundle['bundle_id']
+        original = bundle['products'][0]
+        del original['product_id']
+        for changes in (
+                {'model_id': {}}, {'unit': ''}, {'physical_scope': '🌡'*65},
+                {'quality': 'unavailable', 'reason': 'free text'},
+                {'uncertainty': {'qualification': [], 'assumptions': {}}},
+                {'uncertainty': {'qualification': 'initial', 'assumptions': {'bank_epoch_id': []}}},
+                {'uncertainty': {'qualification': 'initial', 'assumptions': {'charge_completion_modeled': 0}}}):
+            with self.subTest(keys=changes.keys()):
+                bundle['products'] = [seal_product({**original, **changes})]
+                invalid = seal_bundle(bundle)
+                with self.assertRaisesRegex(ValueError, 'public status'):
+                    assemble_household_state(
+                        snapshot=fixture['snapshot'], forecast=invalid, advisories=None,
+                        history={}, applicability={}, previous_state=None, now=fixture['published_at'])
