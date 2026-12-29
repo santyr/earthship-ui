@@ -123,7 +123,7 @@ def orchestrate(store,shade_history,*,original,now,guard):
             with store._connect() as db:
                 if db.execute('SELECT count(*) FROM shade_predictions').fetchone()[0]>=512:status='prediction_retention_capacity_exhausted'
                 else:db.execute('INSERT OR IGNORE INTO shade_predictions VALUES (?,?,?)',(prediction['prediction_id'],prediction['target_at'],canonical(prediction)))
-    movements=[] if shade_history is None else shade_history.movements()
+    movements=[] if shade_history is None else shade_history.movements(known_at=now)
     newly_bound=0
     for movement in movements[-512:]:
         if newly_bound>=16:break

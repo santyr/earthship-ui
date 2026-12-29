@@ -96,3 +96,59 @@ def test_invalid_observations_do_not_enter_history(damage):
     elif damage=='out_of_range':p['native_position']=101.
     else:m['resolution']=0.
     with pytest.raises(ValueError):api().normalize_event(m,p)
+
+
+@pytest.mark.parametrize('basis,position,expected', [
+    ('independent_position', None, None),
+    ('controller_estimate', 70., None),
+    ('travel_time_estimate', 70., None),
+    ('independent_position', 70., 30.),
+])
+def test_shade_feedback_through_history_and_candidate_features(tmp_path, basis, position, expected):
+    from household.action_history import reference_shade_observation, shade_position_key
+    from household.state_history import HistoryStore
+    from household.thermal_action_features import UNITS, build_action_candidate_features
+
+    store = HistoryStore(tmp_path / 'facts')
+    available = NOW + timedelta(seconds=10)
+    source = dict(mapping(), feedback_basis=basis)
+    row = api().normalize_event(source, packet(
+        position=position, native_target=0., available_at=available.isoformat()))
+    reference_shade_observation(row, store=store, guard=lambda: None)
+    key = shade_position_key(source['shade_id'])
+    spec = dict(feature_id='shade_open', version='v2', key=key, unit='percent',
+                window_seconds=120, transform_id='latest/v2', permitted_use='predictive',
+                epoch_policy='single', minimum_samples=1, maximum_gap_seconds=120)
+    specs = [spec if role == "shade_open" else dict(spec, feature_id=role, unit=unit,
+             key=f"thermal/room/{role}/measured") for role, unit in UNITS.items()]
+    for now, value in ((NOW, None), (available, expected), (NOW + timedelta(seconds=120), None)):
+        result = build_action_candidate_features(
+            snapshot={'snapshot_id': 'b' * 64}, registry=specs,
+            history_reader=store.read_as_known, origin=now.isoformat(),
+            known_at=now.isoformat(), glazing_scope='glazing_plane')
+        assert result['values']['shade_open'] == value
+        assert result['action_effect_qualified'] is False
+    facts = store.read_as_known(keys=[key], as_of=available.isoformat(), known_at=available.isoformat())
+    assert len(facts) == 1 and facts[0]['source_ref'] == row['event_sha256']
+    assert facts[0]['value'] == expected
+
+
+def test_native_names_do_not_alias_canonical_shade_keys():
+    from household.action_history import shade_position_key
+    from household.state_fields import KEY
+
+    reserved = shade_position_key('shade-9').split('/')[1]
+    names = ['shade-9', 'shade_9', 'Shade 9', '9', 'a' * 80, reserved]
+    keys = {shade_position_key(item) for item in names}
+    assert len(keys) == len(names) and all(KEY.fullmatch(key) for key in keys)
+    assert shade_position_key('shade_9') == 'shades/shade_9/position_open_pct/motor_feedback'
+
+
+@pytest.mark.parametrize('signal', ['preview', 'command', 'autoupdate', 'acknowledgement'])
+def test_nonphysical_signals_cannot_be_shade_feedback(signal):
+    with pytest.raises(ValueError):
+        api().normalize_event(dict(mapping(), feedback_basis=signal), packet(position=70.))
+    with pytest.raises(ValueError):
+        api().normalize_event(mapping(), packet(position=70., origin=signal))
+    with pytest.raises(ValueError):
+        api().normalize_event(mapping(), packet(position=70., source=signal))

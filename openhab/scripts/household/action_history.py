@@ -197,13 +197,25 @@ def _thermal_journal_event(capsule, parent_id):
     return event
 
 
+def shade_position_key(shade_id):
+    """Keep canonical identifiers and reserve a digest namespace for other native names."""
+    import re
+    from .advice.contracts import name
+    from .codec import identity
+
+    segment = name(shade_id)
+    if not re.fullmatch(r'[a-z][a-z0-9_]{0,63}', segment) or re.fullmatch(r'id_[0-9a-f]{61}', segment):
+        segment = 'id_' + identity(shade_id)[:61]
+    return f'shades/{segment}/position_open_pct/motor_feedback'
+
+
 def reference_shade_observation(event,*,store,guard):
     """Index existing ShadeHistory evidence; that owner retains the native original."""
     from .advice.shade_state import validate_event
     from .codec import identity
     e=validate_event(event)
     qualified=e['quality']=='qualified' and e['feedback_basis']=='independent_position'
-    fact=dict(schema='earthship-household-history-fact/v1',key='shades/'+e['shade_id']+'/position_open_pct/motor_feedback',
+    fact=dict(schema='earthship-household-history-fact/v1',key=shade_position_key(e['shade_id']),
       kind='measurement',value=e['position_open_pct'] if qualified else None,reason=None if qualified else 'physical_position_unqualified',
       unit='percent',event_at=e['observed_at'],available_at=e['available_at'],valid_until=e['valid_until'],epoch=e['epoch'],source_ref=e['event_sha256'])
     fact['fact_id']=identity(fact)

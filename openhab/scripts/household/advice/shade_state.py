@@ -120,13 +120,18 @@ class ShadeHistory:
             if old is None or (instant(e['mapping']['valid_from']),instant(e['observed_at']),e['sequence'])>(instant(old['mapping']['valid_from']),instant(old['observed_at']),old['sequence']):rows[e['shade_id']]=e
         return list(rows.values())
 
-    def movements(self):
+    def movements(self, *, known_at=None):
+        """Only independent feedback available by the decision can establish movement."""
+        cutoff = None if known_at is None else utc(known_at)
         rows=self.originals();groups={};episodes=[]
         for e in rows:groups.setdefault((e['shade_id'],e['epoch']),[]).append(e)
         for (shade,epoch),events in groups.items():
             previous=None;pending=[]
             for e in sorted(events,key=lambda r:(instant(r['observed_at']),r['sequence'])):
-                if e['quality']!='qualified' or e['position_open_pct'] is None:
+                if cutoff is not None and instant(e['available_at']) > cutoff:
+                    continue
+                if (e['quality'] != 'qualified' or e['feedback_basis'] != 'independent_position'
+                        or e['position_open_pct'] is None):
                     pending=[];previous=None;continue
                 if previous and not pending and (e['position_open_pct']!=previous['position_open_pct'] or e['movement'] in ('opening','closing')):pending=[previous]
                 if pending:

@@ -68,3 +68,34 @@ def test_bound_episode_context_survives_later_report_window(tmp_path):
     orchestrate(store,history,original={**original,'now':(NOW+timedelta(seconds=200)).isoformat()},now=NOW+timedelta(seconds=200),guard=lambda:None)
     with store._connect() as db:after=bytes(db.execute('SELECT raw FROM shade_episodes').fetchone()[0])
     assert before==after and loads(after)['context']['initial_air_f']==60.
+
+
+def test_only_available_independent_movements_reach_episode_ledger(tmp_path):
+    from household.advice.lifecycle import AdviceHistory
+    from household.advice.thermal_evaluation import orchestrate
+    from test_household_advice_contract import run, snapshot, policy, state
+    from local_measurement_test_support import NOW
+
+    moved = NOW + timedelta(seconds=2)
+    received = moved + timedelta(seconds=20)
+    original = dict(snapshot=snapshot().to_dict(), projections={}, policy=policy(),
+                    action_state=state(), now=NOW.isoformat())
+    counts = {}
+    for basis in ('controller_estimate', 'travel_time_estimate', 'independent_position'):
+        store = AdviceHistory(tmp_path / f'{basis}-advice.sqlite')
+        history = ShadeHistory(tmp_path / f'{basis}-positions.sqlite')
+        store.retain(run(), inputs=original, runtime={})
+        source = dict(mapping(), feedback_basis=basis)
+        history.ingest(normalize_event(source, packet()))
+        history.ingest(normalize_event(source, packet(
+            seq=2, position=70., native_target=0., observed_at=moved.isoformat(),
+            received_at=received.isoformat(), available_at=received.isoformat())))
+        counts[basis] = []
+        for now in (moved, received, received + timedelta(seconds=1)):
+            orchestrate(store, history, original=dict(original, now=now.isoformat()),
+                        now=now, guard=lambda: None)
+            with store._connect() as db:
+                counts[basis].append(db.execute('SELECT count(*) FROM shade_episodes').fetchone()[0])
+        assert len(history.originals()) == 2
+    assert counts == {'controller_estimate': [0, 0, 0], 'travel_time_estimate': [0, 0, 0],
+                      'independent_position': [0, 1, 1]}

@@ -50,7 +50,7 @@ def publish_advice(*,snapshot,projections,directory,now,guard):
     if set(operator)!={'schema','declarations','checks'} or operator['schema']!='earthship-household-operator-state/v1':raise ValueError('closed operator state required')
     history=directory/'shade-observations.sqlite'
     events=[] if not history.exists() else ShadeHistory(history).latest(now=now)
-    state=dict(schema='earthship-household-action-state/v1',snapshot_id=snapshot.snapshot_id,declarations=operator['declarations'],shade_reports=events,shade_movements=[] if not history.exists() else ShadeHistory(history).movements()[-26:],checks=operator['checks'])
+    state=dict(schema='earthship-household-action-state/v1',snapshot_id=snapshot.snapshot_id,declarations=operator['declarations'],shade_reports=events,shade_movements=[] if not history.exists() else ShadeHistory(history).movements(known_at=now)[-26:],checks=operator['checks'])
     # Transient declarations and device state are retained beside, not injected
     # into, the immutable numerical source snapshot.
     advisory=_advisory_inputs(projections)

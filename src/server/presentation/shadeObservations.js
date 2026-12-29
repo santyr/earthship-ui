@@ -14,8 +14,13 @@ export function prepareShadeObservations(raw, { nowMs = Date.now() } = {}) {
       const time = Date.parse(value)
       if (time > nowMs) deadline = Math.min(deadline, time)
     }
+    const position = !row.current || row.position_open_pct === null || row.native_position === null
+      ? 'Position unavailable or stale'
+      : row.feedback_basis === 'independent_position'
+        ? `${row.position_open_pct}% open`
+        : `Estimated ${row.position_open_pct}% open`
     return { id: row.shade_id, title: `${row.shade_id} · ${row.zone}:`,
-      description: `${row.current ? `${row.position_open_pct}% open` : 'Position unavailable or stale'} · ${row.movement} · ${words(row.feedback_basis)} · origin ${words(row.origin)}. Native ${row.native_position ?? 'unknown'} (${row.native_convention}); epoch ${row.epoch}; acquisition clock ${words(row.time_basis)}.` }
+      description: `${position} · ${row.movement} · ${words(row.feedback_basis)} · origin ${words(row.origin)}. Native ${row.native_position ?? 'unknown'} (${row.native_convention}); epoch ${row.epoch}; acquisition clock ${words(row.time_basis)}.` }
   })
   const data = { rows }
   if (Buffer.byteLength(JSON.stringify(data)) > 32768) throw Error('Shade presentation bound exceeded')
