@@ -191,3 +191,35 @@ test('ExecStart reconciliation refuses command, error-policy and unrecognized-fo
     }), /manager baseline changed: ExecStart/)
   }
 })
+
+test('long release chains retain lexical order without consuming another filename byte per rollout', async t => {
+  const { options } = await fixture(t)
+  const prefix = 'z'.repeat(217)
+  const directory = options.capture.manager.FragmentPath + '.d'
+  let previous = join(directory, prefix + '-production-presentation-20261229.conf')
+  await writeFile(previous, 'prior selection')
+  const prior = { path: previous, resolved: previous, symlink: null, role: 'unit', sha256: hash('prior selection') }
+  options.capture.files.push(prior)
+  for (let i = 1; i <= 128; i++) {
+    // Repeated dates and a clock correction must not reorder the selections.
+    options.tag = i === 128 ? '20261228' : '20261229'
+    const plan = planUiProductionSelection(options)
+    const path = plan.dropIn.path
+    assert.equal(path, join(directory, prefix + '-ui-' + String(i).padStart(10, '0') + '-' + options.tag + '.conf'))
+    assert.ok(path > previous)
+    if (i === 1) {
+      await createUiSelectionFile(plan)
+      await removeUiSelectionFile(plan)
+      assert.equal(await readFile(previous, 'utf8'), 'prior selection')
+    }
+    options.capture.files.push({ ...prior, path, resolved: path })
+    previous = path
+  }
+})
+
+test('selection stops before proposing an overlong filename for an unrelated drop-in', async t => {
+  const { options } = await fixture(t)
+  const path = options.capture.manager.FragmentPath + '.d/' + 'z'.repeat(249) + '.conf'
+  options.capture.files.push({ role: 'unit', path })
+  assert.throws(() => planUiProductionSelection(options), /filename/)
+})

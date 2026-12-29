@@ -59,8 +59,21 @@ export function planUiProductionSelection({ capture, releaseDirectory, manifest,
   if (!units.some(file => file.path === capture.manager.FragmentPath)) fail('Original fragment missing from capture')
   const directory = capture.manager.FragmentPath + '.d'
   const dropIns = units.filter(file => file.path !== capture.manager.FragmentPath)
-  const maximum = Math.max(0, ...dropIns.map(file => (basename(file.path).match(/^z*/)?.[0] ?? '').length))
-  const name = 'z'.repeat(maximum + 1) + `-production-presentation-${tag}.conf`
+  // Preserve existing selections for rollback. Count subsequent releases in a
+  // fixed-width field so repeated dates and clock changes cannot reorder them.
+  const names = dropIns.map(file => basename(file.path))
+  const last = names.sort().at(-1) ?? ''
+  const owned = /^(z+)-(?:production-presentation|ui-([0-9]{10}))-[0-9]{8}\.conf$/.exec(last)
+  let name
+  if (owned) {
+    const sequence = Number(owned[2] ?? 0) + 1
+    if (sequence > 9999999999) fail('UI selection sequence exhausted')
+    name = owned[1] + '-ui-' + String(sequence).padStart(10, '0') + '-' + tag + '.conf'
+  } else {
+    const maximum = Math.max(0, ...names.map(value => value.match(/^z*/)[0].length))
+    name = 'z'.repeat(maximum + 1) + `-production-presentation-${tag}.conf`
+  }
+  if (Buffer.byteLength(name) > 255) fail('UI selection filename exceeds filesystem limit')
   if (dropIns.some(file => basename(file.path) >= name)) fail('Unreviewed later drop-in order')
   const target = join(directory, name)
   if (!dropIns.some(file => dirname(file.path) === directory)) fail('Existing user drop-in directory required')
