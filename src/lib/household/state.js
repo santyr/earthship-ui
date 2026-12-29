@@ -23,6 +23,82 @@ function productClock(value) {
  const fraction = /\.(\d+)/.exec(value)?.[1] ?? '';
  return BigInt(Date.parse(value))*1000n + BigInt(fraction.slice(3,6).padEnd(3,'0'));
 }
+const semanticField = /^([a-z][a-z0-9_]{0,63}\/){3}[a-z][a-z0-9_]{0,63}$/;
+function validSnapshotContext(s, assembledAt) {
+ const known = productClock(s.known_at), asOf = productClock(s.as_of);
+ if (known === null || asOf === null || known > assembledAt || asOf > assembledAt ||
+     typeof s.code_revision !== 'string' || !/^[a-f0-9]{40}$/.test(s.code_revision) ||
+     !digest(s.config_revision) || !shape(s.entity_registry, ['epoch']) ||
+     typeof s.entity_registry.epoch !== 'string') return false;
+ const context = s.operating_context;
+ if (!subset(context, ['original_snapshot_id', 'bank_configuration']) ||
+     (Object.hasOwn(context, 'original_snapshot_id') && !digest(context.original_snapshot_id))) return false;
+ const bank = context.bank_configuration;
+ if (bank == null) return true;
+ if (bank.status === 'unavailable') return shape(bank, ['status', 'reason']) && reasonCode(bank.reason);
+ const available = productClock(bank.available_at);
+ return shape(bank, ['status', 'epoch_id', 'nominal_bank_kwh', 'source_ref', 'available_at']) &&
+   bank.status === 'declared' && reference(bank.epoch_id) && digest(bank.source_ref) &&
+   Number.isFinite(bank.nominal_bank_kwh) && bank.nominal_bank_kwh > 0 && bank.nominal_bank_kwh <= 10000 &&
+   available !== null && available <= known;
+}
+
+// Mirror the publisher's closed group contract, including groups whose
+// required fields are missing. Use original clocks at Python precision.
+function validSnapshotGroups({ temporal_policy: policy, completeness, fields }) {
+ if (!shape(policy, ['groups']) || !policy.groups || typeof policy.groups !== 'object' ||
+     Array.isArray(policy.groups)) return false;
+ const names = Object.keys(policy.groups);
+ if (names.length > 32 || !shape(completeness, names)) return false;
+ return names.every(name => {
+   const group = policy.groups[name], result = completeness[name];
+   if (!/^[a-z][a-z0-9_]{0,63}$/.test(name) || !shape(group, ['required_fields', 'max_skew_seconds']) ||
+       !shape(result, ['available', 'reason'])) return false;
+   const keys = group.required_fields, limit = group.max_skew_seconds;
+   if (!Array.isArray(keys) || !keys.length || keys.length > 256 || new Set(keys).size !== keys.length ||
+       !keys.every(k => typeof k === 'string' && semanticField.test(k)) ||
+       !Number.isInteger(limit) || limit < 0 || limit > 86400) return false;
+   let earliest = null, latest = null, available = true;
+   for (const key of keys) {
+     if (fields[key]?.status !== 'available') { available = false; break; }
+     const at = productClock(fields[key].observed_at);
+     if (earliest === null || at < earliest) earliest = at;
+     if (latest === null || at > latest) latest = at;
+   }
+   available = available && latest - earliest <= BigInt(limit) * 1000000n;
+   return result.available === available &&
+     result.reason === (available ? null : 'required_source_unavailable_or_skewed');
+ });
+}
+const units = new Map([
+ ['number', ['degF','degC','percent','W','kW','kWh','V','A','W/m2','m/s','ppm','litre']],
+ ['enum', ['enum']], ['boolean', ['boolean']],
+]);
+function validFieldMetadata(f, snapshot) {
+ if (!units.get(f.value_type)?.includes(f.unit) || !Array.isArray(f.dependencies) ||
+     f.dependencies.length > 64 || !f.dependencies.every(digest) ||
+     (f.kind === 'derived_estimate' && !f.dependencies.length)) return false;
+ if (f.uncertainty !== null || ![f.source_id, f.producer_id, f.transform_version].every(reference) ||
+     ![f.source_epoch, f.hardware_epoch, f.mapping_epoch].every(x => x === null || reference(x))) return false;
+ const observed = productClock(f.observed_at), received = productClock(f.received_at);
+ const available = productClock(f.available_at), until = productClock(f.valid_until);
+ if (f.last_changed_at !== null) {
+   const changed = productClock(f.last_changed_at);
+   if (changed === null || observed === null || changed > observed) return false;
+ }
+ if (['interval_mean', 'interval_total'].includes(f.temporal_kind)) {
+   const start = productClock(f.interval_start), end = productClock(f.interval_end);
+   if (start === null || end === null || observed === null || start >= end || end > observed) return false;
+ } else if (!['point', 'enum_state'].includes(f.temporal_kind) ||
+            f.interval_start !== null || f.interval_end !== null) return false;
+ if (observed !== null && received !== null && observed > received ||
+     received !== null && available !== null && received > available) return false;
+ if (f.status === 'unavailable') return f.reason.length > 0 && f.reason.length <= 96;
+ const asOf = productClock(snapshot.as_of);
+ return f.source_epoch !== null && available <= productClock(snapshot.known_at) &&
+   observed <= asOf && asOf < until && asOf - observed <= BigInt(f.max_age_seconds) * 1000000n &&
+   (f.value_type !== 'enum' || f.value.length <= 128);
+}
 function validProductGrid(p) {
  const origin = productClock(p.origin), horizon = productClock(p.horizon_end);
  const computed = productClock(p.computed_at), available = productClock(p.available_at), expiry = productClock(p.valid_until);
@@ -71,18 +147,18 @@ export async function parseHouseholdState(raw,{nowMs=Date.now()}={}){
   const s=v.snapshot;
   if(!shape(s,'schema snapshot_id as_of known_at code_revision config_revision fields entity_registry operating_context temporal_policy completeness planner_authority'.split(' '))||s.schema!=='earthship-household-snapshot/v7'||!digest(s.snapshot_id)||s.planner_authority!=='none'||!s.fields||Object.keys(s.fields).length>256)return null;
   if(!await verifyWireIdentity(raw,wire.fields.get('snapshot'),'snapshot_id',s.snapshot_id))return null;
-  if(!shape(s.entity_registry,['epoch'])||typeof s.entity_registry.epoch!=='string'||!subset(s.operating_context,['original_snapshot_id','bank_configuration']))return null;
+  if(!validSnapshotContext(s,productClock(v.assembled_at))||typeof s.fields!=="object"||Array.isArray(s.fields))return null;
   for(const [key,f] of Object.entries(s.fields)){
-   if(!shape(f,fieldKeys)||f.key!==key||!/^([a-z][a-z0-9_]{0,63}\/){3}[a-z][a-z0-9_]{0,63}$/.test(key)
+   if(!shape(f,fieldKeys)||f.key!==key||!semanticField.test(key)
     ||!['measurement','operator_report','derived_estimate'].includes(f.kind)||!['available','unavailable'].includes(f.status)
     ||f.source_ref!==null&&!digest(f.source_ref)||['observed_at','received_at','available_at','valid_until'].some(k=>f[k]!==null&&!time(f[k]))
-    ||f.observed_at!==null&&f.received_at!==null&&Date.parse(f.observed_at)>Date.parse(f.received_at)||f.received_at!==null&&f.available_at!==null&&Date.parse(f.received_at)>Date.parse(f.available_at)
     ||!Number.isInteger(f.max_age_seconds)||f.max_age_seconds<=0||f.max_age_seconds>86400)return null;
    if(f.status==='unavailable'?(f.value!==null||typeof f.reason!=='string'):(f.reason!==null||f.value===null))return null;
    if(f.status==='available'&&(!digest(f.source_ref)||['observed_at','received_at','available_at','valid_until'].some(k=>f[k]===null)))return null;
    if(f.status==='available'&&(f.value_type==='number'?(typeof f.value!=='number'||!Number.isFinite(f.value)):f.value_type==='boolean'?typeof f.value!=='boolean':f.value_type==='enum'?typeof f.value!=='string':true))return null;
-   if(f.uncertainty!==null||['source_id','producer_id','transform_version','unit'].some(k=>typeof f[k]!=='string'||f[k].length>128)||['source_epoch','hardware_epoch','mapping_epoch'].some(k=>f[k]!==null&&(typeof f[k]!=='string'||f[k].length>128)))return null;
+   if(!validFieldMetadata(f,s))return null;
   }
+  if(!validSnapshotGroups(s))return null;
   if(!subset(v.history,['event_count','outcome_count','event_watermark','outcome_watermark'])||!shape(v.learning_status,['promotion_allowed','reason'])||v.learning_status.promotion_allowed!==false
    ||!subset(v.applicability,['forecast_input_snapshot_id','current_snapshot_id','same_snapshot','products']))return null;
   const b=v.forecast;
