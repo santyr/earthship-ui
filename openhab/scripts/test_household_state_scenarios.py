@@ -81,6 +81,37 @@ class JointScheduleTests(unittest.TestCase):
                     self.assertEqual(set(result['change']),{'joint_effect'})
                     self.assertIsNone(result['change']['joint_effect']['value'])
 
+    def test_joint_effect_requires_a_number_before_explaining_either_side(self):
+        for invalid in (False, '', [], {}, {'status': 'available'}, {'value': False},
+                        {'status': 'unavailable', 'value': 0}):
+            for failing_demand in (1, 2):
+                with self.subTest(invalid=invalid, failing_demand=failing_demand):
+                    calls = []
+                    self.models['joint_effect'] = dict(
+                        model_id='joint', dependencies=['demand'],
+                        evaluate=lambda d: invalid if d['demand'] == failing_demand else 0)
+                    self.models['story'] = dict(
+                        model_id='story', dependencies=['joint_effect'],
+                        evaluate=lambda d: calls.append(d['joint_effect']) or 'supported')
+                    result = self.run_case()
+                    self.assertEqual(calls, [0] if failing_demand == 1 else [])
+                    change = result['change']
+                    self.assertNotIn('story', change)
+                    self.assertEqual(change['joint_effect'], dict(
+                        status='unavailable', reason='joint_effect_unavailable', value=None))
+
+    def test_explicit_zero_and_negative_joint_effect_reach_the_explanation(self):
+        for value in (0, -0.25, {'status': 'available', 'value': 0}):
+            with self.subTest(value=value):
+                self.models['joint_effect'] = dict(
+                    model_id='joint', dependencies=['demand'], evaluate=lambda d: value)
+                self.models['story'] = dict(
+                    model_id='story', dependencies=['joint_effect'], evaluate=lambda d: 'supported')
+                result = self.run_case()
+                for side in ('baseline', 'change'):
+                    self.assertEqual(result[side]['joint_effect']['value'], value)
+                    self.assertEqual(result[side]['story']['value'], 'supported')
+
     def test_unavailable_baseline_comparison_stops_explanations(self):
         calls=[]
         self.models['joint_effect']=dict(model_id='joint',dependencies=['demand'],

@@ -88,6 +88,13 @@ indicates a required result could not support the comparison. Neither is
 zero savings. Preserve the baseline and never combine independent savings
 to replace the missing result.
 
+Before generating an explanation, the evaluator checks the joint result
+on both the baseline and the alternative using the advice coordinator's
+numerical validation. A finite numeric value can be zero or negative.
+An empty object, boolean, string or missing nested value leaves the effect
+unavailable. A successful outer status alone cannot establish the effect.
+The baseline's physical products remain available when comparison fails.
+
 These checks operate on declared model dependencies. Model adapters
 remain responsible for validating physical inputs, missing observations
 and the meaning of their returned values. The evaluator cannot establish

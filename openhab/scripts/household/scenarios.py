@@ -1,4 +1,5 @@
 """Evaluate prescribed joint schedules, never sum independent counterfactual benefits."""
+from .advisories import _joint_result_available
 from .forecast_graph import evaluate_forecast_products
 from .codec import canonical, loads
 from .state_fields import clock
@@ -163,7 +164,7 @@ def evaluate_household_scenarios(*, snapshot, selected_inputs, scenario_specs, m
             if sid in withheld:
                 continue
             products = values[sid]
-            if sid != 'baseline' and not _available(baseline['joint_effect']):
+            if sid != 'baseline' and not _joint_result_available(baseline, actions=()):
                 withheld[sid] = 'joint_effect_unavailable'
                 continue
             if sid == 'baseline' and not eligible and any(
@@ -177,7 +178,10 @@ def evaluate_household_scenarios(*, snapshot, selected_inputs, scenario_specs, m
                 products.update(evaluate_forecast_products(selected_inputs={**selected_inputs, **inputs},
                     initial_state=initial, scenarios=[spec], configuration=configuration,
                     models=graph, cache=cache, guard=guard)[sid])
-                if not _available(products['joint_effect']):
+                # A graph envelope can contain arbitrary JSON. Require the
+                # same numerical evidence as advice before any descendant
+                # runs. An explicit comparison is required even for baseline.
+                if not _joint_result_available(products, actions=()):
                     products['joint_effect'] = dict(status='unavailable', reason='joint_effect_unavailable', value=None)
                     break
 
