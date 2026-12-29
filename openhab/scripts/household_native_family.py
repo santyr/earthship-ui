@@ -133,7 +133,7 @@ def _shared_job_pool(stage):
     return True
 
 
-def _shared_command(raw, scripts, seconds, *, minimum_mib=256, preferred_mib=512, geometry_wait=False, score_wait=False):
+def _shared_command(raw, scripts, seconds, *, minimum_mib=256, preferred_mib=512, admission_wait=0, score_wait=False):
     rows=raw.decode().splitlines()
     commands=[i for i,line in enumerate(rows) if line.startswith('ExecStart=') and line!='ExecStart=']
     if len(commands)!=1:raise ValueError('one shared worker command required')
@@ -141,7 +141,7 @@ def _shared_command(raw, scripts, seconds, *, minimum_mib=256, preferred_mib=512
     rows[i]='ExecStart=/usr/bin/python3 '+str(scripts/'household_job_run.py')+(
         f' --production --minimum-mib {minimum_mib} --preferred-mib {preferred_mib}'
         f' --tasks 24 --seconds {seconds}')+(
-        ' --admission-wait-seconds 7' if geometry_wait else '')+' -- '+rows[i][10:]
+        f' --admission-wait-seconds {admission_wait}' if admission_wait else '')+' -- '+rows[i][10:]
     if score_wait:
         # The weather release pins the unmodified job launcher. Delay only
         # its invocation for this service, preserving every launcher argument.
@@ -311,6 +311,13 @@ def _render(stage,config,libraries,*,deployment_sha256=None,interpreter=None,sha
                 policy = scripts/'household/source_handoff.py'
                 if policy.exists() and b'\nCAPTURE_MEMORY_MIB = (640, 768)\n' in b'\n'+deploy._bytes(policy):
                     memory = {'minimum_mib': 640, 'preferred_mib': 768}
+                    capture = deploy._bytes(scripts/'household_native_common_capture.py')
+                    if b'\nCAPTURE_ADMISSION_WAIT_SECONDS = 5\n' in b'\n'+capture:
+                        launcher = deploy._bytes(scripts/'household_job_run.py')
+                        if (b"parser.add_argument('--admission-wait-seconds'" not in launcher or
+                                b'\nWARM_LEAD_SECONDS = 57\n' not in b'\n'+capture):
+                            raise ValueError('staged capture admission wait launcher and warm window required')
+                        memory['admission_wait'] = 5
             elif name == 'score.conf' and common_capture is not None:
                 # Only the pinned scorer opts in. Older releases must reproduce
                 # their original service files during handoff and recovery.
@@ -326,7 +333,7 @@ def _render(stage,config,libraries,*,deployment_sha256=None,interpreter=None,sha
                     launcher = deploy._bytes(scripts/'household_job_run.py')
                     if b"parser.add_argument('--admission-wait-seconds'" not in launcher:
                         raise ValueError('staged geometry admission wait launcher required')
-                    memory['geometry_wait'] = True
+                    memory['admission_wait'] = 7
             if name == 'score.conf' and _extended_score_window(stage):
                 # Keep timer ownership fixed across a source-only handoff.
                 scorer = deploy._bytes(scripts/'household_forecast_score.py')

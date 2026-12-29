@@ -1,5 +1,5 @@
 """Original source intake and optional qualified forecast preparation."""
-from contextlib import contextmanager
+from contextlib import contextmanager,nullcontext
 from datetime import timedelta
 import time
 from .state_fields import clock
@@ -844,7 +844,7 @@ def collect_selected_physical(*,selected,points,issue,guard):
 
 @retained_input_reads()
 def capture_common_opportunity(*,selected,profile_path,profile_sha256,weather_config,conditioning_selection,
-                               producer_revision,store,handoff_store,maximum_store_bytes,publication_owner,clock_now,guard,query_directory=None,extended_pv=False):
+                               producer_revision,store,handoff_store,maximum_store_bytes,publication_owner,clock_now,guard,query_directory=None,extended_pv=False,standby=nullcontext):
     """Pre-issue phase of the existing coordinator; retain inputs, never infer.
 
     Numerical publication is a later invocation of the same existing worker.
@@ -937,10 +937,11 @@ def capture_common_opportunity(*,selected,profile_path,profile_sha256,weather_co
             # and receipt clocks flow unchanged into both physical and thermal
             # inputs. Release this lock before the original late power phase.
             history_target=issue-timedelta(seconds=25)
-            while clock_now()<history_target:
-                early()
-                left=(history_target-clock_now()).total_seconds()
-                if left>0:time.sleep(min(.1,left))
+            with standby(history_target):
+                while clock_now()<history_target:
+                    early()
+                    left=(history_target-clock_now()).total_seconds()
+                    if left>0:time.sleep(min(.1,left))
             phase=time.monotonic();cutoff=clock_now()
             with _observe_thermal_capture_io(backend) as thermal_capture_io:
                 retained=collect_common_thermal(native_backend=backend,issue=issue,known_at=cutoff,

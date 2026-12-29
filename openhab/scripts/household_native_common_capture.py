@@ -15,6 +15,9 @@ RECEIPT_SCHEMA='earthship-native-common-capture-config/v4'
 MEMBERSHIP_SCHEMA='earthship-native-common-capture-config/v5'
 CLOCK='*-*-* *:04/5:18 UTC'
 WARM_LEAD_SECONDS = 57
+# The five seconds before the warm target are available for unreserved
+# launcher admission. Actual issue and query windows remain authoritative.
+CAPTURE_ADMISSION_WAIT_SECONDS = 5
 PATHS=('profile_path','weather_config','conditioning_selection','state','view','observation_path','shared_state_store','source_handoff_store')
 
 

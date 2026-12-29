@@ -125,6 +125,39 @@ def _already_published(store,*,origin,profile_sha256,guard):
     return value
  return None
 
+class _CaptureStandby:
+ """Allow one short pressure recheck sequence in the scheduled idle interval."""
+ def __init__(self,*,clock,guard,pressure):
+  self.clock=clock;self.guard=guard;self.pressure=pressure
+  self.target=None;self.rechecks=0
+
+ @contextmanager
+ def idle_until(self,target):
+  self.target=target
+  try:yield
+  finally:self.target=None
+
+ def check(self,deadline):
+  # Handle only the wait before the first query, inside the opportunity's
+  # sticky guard. Never retry a failed acquisition, write or source check.
+  available=self.target is not None and not self.rechecks
+  while True:
+   self.guard()
+   try:
+    self.pressure.check()
+    return
+   except ValueError as error:
+    if not available or self.rechecks>=6 or self.pressure.previous is None:raise
+    from household_forecast_score import _publication_resource_detail
+    sample=_publication_resource_detail(error).get('memory_psi')
+    if not sample or sample['category']!='full' or sample['limit_pct']!=1.:raise
+    before=self.clock();tick=time.monotonic()
+    if before+timedelta(seconds=1)>=self.target or tick+1>=deadline:raise
+    self.rechecks+=1
+    time.sleep(1)
+    if not before<=self.clock()<self.target or not tick<=time.monotonic()<deadline:raise
+
+
 def run(*,state,view,profile_path,profile_sha256,observation_path,producer=None,publish=False,shared_state_store=None,shared_state_revision=None,shared_state_max_bytes=16*1024**2,shared_history_store=None,shared_weather_config=None,shared_baseline_advice=False,shared_openhab_projection=False,shared_extended_pv=False,shared_multiday_candidates=False,multiday_receipt_selection=None,source_handoff_store=None,shared_independent_capture=False,shared_independent_prepare=False,shared_common_capture=False,shared_common_prepare=False,shared_common_request_checkpoint=None,shared_thermal_weather_selection=None,shared_observations=False,shared_observation_request=None,shared_observation_capture=False,shared_outcome_thermal_config=None,clock=lambda:datetime.now(timezone.utc),guard=lambda:None):
  from household_cycle_pressure import PublicationHeadroom
  if type(shared_baseline_advice) is not bool or shared_baseline_advice and shared_state_store is None:raise ValueError('explicit common-owner baseline advice selection required')
@@ -158,8 +191,11 @@ def run(*,state,view,profile_path,profile_sha256,observation_path,producer=None,
   candidate=archive.read_candidate(state,marker_path,marker_sha256,verify)
   return None if candidate is None else canonical(candidate[1])
  retry_reader=None if multiday_receipt_selection is None else read_retained_receipt
+ standby=_CaptureStandby(clock=clock,guard=guard,pressure=pressure) if shared_common_capture else None
  def operational_check(limit):
-  guard();pressure.check()
+  if standby is None:
+   guard();pressure.check()
+  else:standby.check(started+limit)
   if time.monotonic()-started>limit:raise TimeoutError('component household publication opportunity elapsed')
  from household.forecast_graph import ForecastOpportunity
  def check():operational_check(80)
@@ -190,7 +226,9 @@ def run(*,state,view,profile_path,profile_sha256,observation_path,producer=None,
     result=capture_common_opportunity(selected=selected,profile_path=profile_path,profile_sha256=profile_sha256,
         weather_config=shared_weather_config,conditioning_selection=shared_thermal_weather_selection,
         producer_revision=shared_state_revision,store=shared_state_store,handoff_store=source_handoff_store,
-        maximum_store_bytes=shared_state_max_bytes,publication_owner=publication_owner,clock_now=clock,guard=source_guard,extended_pv=shared_extended_pv)
+        maximum_store_bytes=shared_state_max_bytes,publication_owner=publication_owner,clock_now=clock,guard=source_guard,extended_pv=shared_extended_pv,
+        standby=standby.idle_until)
+   if standby.rechecks:result['standby_pressure_rechecks']=standby.rechecks
    # The complete checkpoint is durable and the actual worker lock is released
    # before any path activation can start the numerical invocation.
    if result['status'] in ('common_forecast_inputs_captured','common_forecast_inputs_already_captured'):

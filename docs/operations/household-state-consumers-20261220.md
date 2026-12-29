@@ -709,6 +709,41 @@ family against its original bytes before activation. Roll back through
 the previous paired selection. Keep the timer, memory thresholds and
 equipment ownership unchanged.
 
+### Common forecast capture under memory pressure
+
+Check the service exit, the launcher record, the worker result and the
+confirmed forecast separately. An exit of 75 with phase `admission` and
+reason `memory_budget` means the launcher could not reserve the minimum
+within the remaining host and pool budgets. A cycle refusal with
+`memory_psi` comes from a worker that already started. Swap occupancy
+alone does not identify either condition.
+
+Two existing waits can absorb brief interruptions on an opted-in release.
+
+* The timer starts 57 seconds before the original issue. Before spawning,
+  the existing launcher can wait up to five seconds for admission, releasing
+  its lock between attempts. It checks the original RAM reserve, sibling
+  commitments and pressure every time. A started job cannot be relaunched.
+* During the scheduled pause before temperature history collection, the
+  admitted worker can recheck one verified over-limit full memory PSI
+  sample at one-second intervals, up to six times. Successful recovery
+  adds `standby_pressure_rechecks` to the capture result. It still needs
+  the original headroom checks, unchanged OOM and limit counters, and
+  verified ownership. Initial admission, missing metadata, other
+  refusals, active queries, numerical work and writes get no such wait.
+
+History remains due 25 seconds before issue. The late power phase,
+source clocks and issue deadline are unchanged. Persistent pressure or
+insufficient time can still cause a missed issue. Retain the failure and
+use earlier forecasts only under their original validity rules.
+
+Deploy through the verified publisher and controller pair. Compare the
+effective common capture service with the staged family. Only its launcher
+gets `--admission-wait-seconds 5`. The existing geometry option remains
+seven seconds. Verify the unchanged timer and the confirmed projection.
+Roll back through the prior verified pair and its original family, with
+only one active writer. Never backfill the missed opportunity as live.
+
 ### Checking WeatherNext after a release
 
 Check the ingestion and publication units separately. Record their exit
