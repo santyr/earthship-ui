@@ -200,3 +200,46 @@ from 09:00 to 14:00 MST. The 90% boundary is a reporting stratum here.
 All bands remain in the review. No phase from this retrospective join
 enters a forecast. Run the focused tests with the repository scripts and
 openhab/scripts directories on PYTHONPATH.
+
+## Reconcile terminal energy at reported full charge
+
+Use the qualified analytics environment and a private directory of retained
+hourly energy originals. Run under the normal offline admission launcher,
+in small batches. For example, the inner command for one day is
+
+```sh
+PYTHONPATH="openhab/scripts:$HOME/Solar_PV/analytics/src" python3 -BP \
+  scripts/household_terminal_saturation.py "$originals" \
+  2026-12-26T01:00:00Z 24 --known-at 2026-12-29T03:52:00Z
+```
+
+This emits one JSON record per UTC hour, up to 168 per invocation. Keep the
+input hashes and output private. The source must have arrived by the stated
+assessment time. Missing files emit `missing_original`. An identity failure,
+wrong hour or future receipt stops the run. Check the exit status before
+using any partial output. The prospective PV score archive can skip an hour
+when a job yields or its selected forecast has expired. For retrospective
+analysis, recover missing hours separately with the existing read-only
+openHAB energy capture and retain actual retrieval times. Never insert
+those records into the prospective archive or recreate a missed score.
+
+The partition uses the original bank epoch, power policy and supported
+intervals. It splits held power where a persisted SoC reading becomes
+usable or expires. `at_100`, `below_100` and `unknown_soc` must sum to
+`total` for charge, discharge, covered time and gaps. Positive charge and
+the magnitude of discharge are separate kWh quantities. A null energy
+means no power coverage. The two directions remain observable when the
+percentage is pinned. Neither direction identifies recoverable storage.
+No controller power, AC energy, nameplate capacity adjustment, completion
+estimate or equipment command is derived from this accounting.
+
+The 72-hour check ending December 28, 2026 at 18:00 MST matched the
+existing five-minute energy summaries in every hour. Three missing files
+were retrieved later from openHAB for this retrospective check only.
+Across 36,193.565 seconds of matched terminal power and reported 100%,
+2.225936 kWh entered and 0.111188 kWh left the terminals. Another 2.172
+seconds at reported full charge lacked power coverage. A separate native
+phase review found 16 qualified five-minute intervals with three full
+readings and an absorption bracket. Those intervals saw 1.592144 kWh of
+charge. This subset uses sampled SoC and whole intervals, so its totals
+are not interchangeable with the exact supported-time partition.
