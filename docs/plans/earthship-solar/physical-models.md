@@ -30,6 +30,8 @@ Slot assignments describe the plan. Confirm real channel order, position polarit
 
 ### Inventory current measurements
 
+The [December 30 measurements](../../operations/winter-measurements.md) record the sampled HOME Item and JDBC strategies, sensor clocks, gaps and admissible uses. Recheck them when a source, location or mapping changes.
+
 Produce a coverage table for each input with units, source Item, actual sampling, persistence semantics, valid intervals, sensor or receiver epochs, freshness, gaps, availability clock and admissible use. Inspect existing data before assuming that a named Item is functioning.
 
 | Existing source | Use | Constraint |
