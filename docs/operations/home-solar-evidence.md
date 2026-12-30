@@ -86,3 +86,22 @@ The household can inspect the selected, conditional forecast and the measured ac
 The subsequent main revision 49bac25c added a README link to the [physical inventory](https://github.com/santyr/earthship/blob/main/data/physical.json). Revision 2026-12-30.1, Git blob b8f1d799738d, matches the working array, the proposed glazing assumptions and all four zone counts. The reference's living room corresponds to the existing living zone. All 26 slots remain unmapped. Treat dimensions and alignment as owner estimates. The [physical history](https://github.com/santyr/earthship/blob/main/HISTORY.md) distinguishes the old AGM bank from the current lithium bank. Actual epoch receipts govern inclusion.
 
 Keep the [representative clear-day example](https://github.com/santyr/earthship/blob/main/energy/passive-solar.md) separate from the private horizon run. It uses a different angle approximation. Both are plausibility checks. Follow the [field protocol](https://github.com/santyr/earthship/blob/main/experiments/thermal-response.md) for overnight comfort. The reference has no measured effective thermal capacity or heat loss coefficient.
+
+### Recompute an issued winter morning
+
+The third cold run passed under the same admission and wall budget. It used the selected issuer, a disposable numerical cache, immutable-input validation reuse and the issuer's publication pressure guard. The guard checked headroom 3,224 times in 1.49 seconds. The complete process took 33.45 seconds wall, 29.92 seconds user and 3.49 seconds system, peaked at 189,212 KiB RSS and reported 10,248 input blocks and 32 output blocks. These are independent verification costs with a warm filesystem possible. The two earlier timeouts remain failed attempts. This run provides no evidence that generation got faster.
+
+| Denver issue | Generation | State | Bundle | Original preparation | Electrical receipt |
+|---|---|---|---|---|---|
+| Dec 30 at 07:45:15 | 30353 | 2fcd4fe4fccd | 9eb885b87a8e | 927408b8d29f | fce38b28f19f |
+
+The issuer validated its runtime manifest, original completion clocks and selections. It reproduced the numerical energy fields, weather production, hallway preparation and extended PV. The [offline verifier](../../scripts/review_household_issue.py) checks the confirmed state, advice, reported expiry, six HTTP views and the corresponding OpenHAB projection. No synthetic forecasts or observations enter the archive.
+
+On HOME the private evidence folder contains the full digests and frozen commands. From the project checkout, verify saved evidence first. The second command is a single optional check for the next free validation window, subject to the same admission and one-job rule. The working command requires the selected originals to remain available. If an original has aged out, record that loss. Never substitute the current release or an adjacent issue.
+
+```sh
+bash artifacts/earthship-solar-20261230/issue-verification/issue.sh verify
+bash artifacts/earthship-solar-20261230/issue-verification/issue.sh replay
+```
+
+The retained forecast can explain the household's expectations at that time. An actual outcome and the consequences of a different household routine are separate questions. The next check follows the confirmed 09:00 issue into its later score receipts.
