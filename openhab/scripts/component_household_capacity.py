@@ -11,10 +11,16 @@ LEGACY_POLICY = 'legacy-v1'
 RECOVERY_POLICY = 'expanded-4g-20k-20261107-v1'
 NAMESPACE_RECOVERY_POLICY = 'expanded-8g-32k-forecast20k-20261114-v1'
 PAIRED_NAMESPACE_POLICY = 'paired-8g-48k-forecasts32k-outcomes16k-v1'
+PAIRED_HEADROOM_POLICY = 'paired-16g-96k-forecasts64k-outcomes32k-v1'
 FORECAST_READER_MAX_ENTRIES = 20000
 _POLICIES = {LEGACY_POLICY: (10000, 2*1024**3), RECOVERY_POLICY: (20000, 4*1024**3),
              NAMESPACE_RECOVERY_POLICY: (32768, 8*1024**3),
-             PAIRED_NAMESPACE_POLICY: (49152, 8*1024**3)}
+             PAIRED_NAMESPACE_POLICY: (49152, 8*1024**3),
+             PAIRED_HEADROOM_POLICY: (98304, 16*1024**3)}
+# The two writers and all enumerating readers must select the same policy.
+# The per-directory limits share one aggregate count, including directories.
+_PAIRED_LIMITS = {PAIRED_NAMESPACE_POLICY: {'forecasts': 32768, 'outcomes': 16384},
+                  PAIRED_HEADROOM_POLICY: {'forecasts': 65536, 'outcomes': 32768}}
 
 
 def _selected_policy(policy):
@@ -30,8 +36,8 @@ def archive_limits(policy=None):
 
 def forecast_entry_limit(policy=None):
     selected = _selected_policy(policy)
-    if selected == PAIRED_NAMESPACE_POLICY:
-        return 32768
+    if selected in _PAIRED_LIMITS:
+        return _PAIRED_LIMITS[selected]['forecasts']
     return FORECAST_READER_MAX_ENTRIES if selected == NAMESPACE_RECOVERY_POLICY else 10000
 
 
@@ -40,8 +46,8 @@ def reader_entry_limit(bucket, policy=None):
     selected = _selected_policy(policy)
     if bucket == 'forecasts':
         return max(FORECAST_READER_MAX_ENTRIES, forecast_entry_limit(selected))
-    if bucket == 'outcomes' and selected == PAIRED_NAMESPACE_POLICY:
-        return 16384
+    if bucket == 'outcomes' and selected in _PAIRED_LIMITS:
+        return _PAIRED_LIMITS[selected]['outcomes']
     return 10000
 
 
