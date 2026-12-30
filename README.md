@@ -170,6 +170,12 @@ shadow evidence does not graduate the model to advice.
 
 ## Current household ML and PV work
 
+For the shared WeatherNext solar forecast, start with the
+[HOME agent prompt](docs/plans/earthship-solar/HOME-Earthship-Solar-Agent-Prompt.txt)
+and the [master goal](docs/plans/earthship-solar/Earthship-Solar-Thermal-PV-and-Shades-Master-Goal.md).
+The plan covers PV production, passive heating and future shade control.
+Track implementation in OpenSpec. The plan does not authorize equipment movement.
+
 The [household program tracker](docs/operations/household-program-progress.json)
 records the architectural scope and October 16 checkpoint. The newer
 [October 20 learning closure](docs/operations/2026-10-19-historical-model-learning.md)
