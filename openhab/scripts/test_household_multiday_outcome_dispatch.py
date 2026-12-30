@@ -99,3 +99,22 @@ def test_retained_dispatch_rejects_a_replay_for_a_different_receipt(tmp_path,mon
         lambda **options:dict(original(**options),receipt_id='f'*64))
     with pytest.raises(ValueError,match='original retained forecast replay binding differs'):
         seal_retained_outcomes(**args)
+
+
+def test_retained_scoring_uses_storage_without_loading_the_publication_catalog():
+    from household import state_archive_runtime as runtime, state_storage as storage
+    from household.multiday_outcome_dispatch import dispatch_runtime_manifest
+    from household.multiday_receipt import MAX_RUNTIME_SOURCE_FILES
+
+    assert runtime.MAX_TOTAL == storage.MAX_ARCHIVE_BYTES
+    assert runtime.signature is storage.signature
+    manifest = dispatch_runtime_manifest()
+    paths = {k for k in manifest if not k.startswith('runtime/')}
+    assert len(paths) <= MAX_RUNTIME_SOURCE_FILES
+    assert len([p for p in paths if p.startswith('companion/')]) == 6
+    required = {'state_archive_runtime', 'state_storage', 'multiday_receipt',
+                'multiday_outcome_dispatch', 'multiday_outcomes'}
+    assert {f'openhab/scripts/household/{p}.py' for p in required} <= paths
+    assert 'openhab/scripts/household/state_archive_catalog.py' not in paths
+    # The full cold replay bundle is independently retained and checked.
+    assert len(manifest['runtime/execution-source-bundle']) == 64

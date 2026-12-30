@@ -8,8 +8,9 @@ from pathlib import Path
 from hashlib import sha256
 import os,stat
 from .codec import canonical,loads,identity
-from .state_archive_catalog import signature,MAX_TOTAL
-from .state_storage import MAX_OBJECTS
+# Runtime custody needs only storage primitives. Importing the catalog
+# here also pulls the publication and serving graph into outcome replay.
+from .state_storage import MAX_ARCHIVE_BYTES as MAX_TOTAL, MAX_OBJECTS, signature
 from household_cycle_deploy import verify_stage
 from household_native_family import verify_retained_serving_family
 from native_thermal_artifact import LIMITS
