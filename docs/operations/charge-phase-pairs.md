@@ -111,3 +111,22 @@ battery terminals. These are partial observations of held power. The
 unsupported time stays missing and recoverable capacity remains unknown.
 The restart cases use controlled fixtures. No physical restart was
 required.
+
+## December 30 check at the same reported 100%
+
+The extended December 13–29 review covered 117 hourly records on 17 dates.
+The same matcher reproduced all 15 pairs on ten dates. Seven dates had no
+supported comparison. Each date with a pair contributed equally.
+
+| Quantity | Absorption | Later Float |
+|---|---:|---:|
+| Mean net terminal power | +785.8 W | −80.4 W |
+| Mean station light proxy | 236.3 W/m² | 248.1 W/m² |
+
+Terminal power was higher in Absorption on all ten supported dates. Keep
+the signed flow and charger stage even when the gauge reads 100%. During
+Float, net power can be negative while sunlight is still available.
+Similar station light does not establish equal demand, module temperature,
+incidence angle or battery limits. This result cannot establish a constant
+charging curve, extra usable capacity or a correction to the forecast.
+The earlier December 13–24 dates are part of this comparison.
