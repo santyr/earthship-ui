@@ -168,6 +168,13 @@ first-install-only; if any thermal unit is already present, stop and use a
 separately reviewed upgrade procedure. Completing implementation or collecting
 shadow evidence does not graduate the model to advice.
 
+## Engineering handoff
+
+Use the [outstanding work guide](docs/plans/outstanding-work.md) to find
+unresolved questions and later operational evidence. The
+[engineering records](docs/operations/records/README.md) preserve design
+decisions, acceptance criteria, checklists and verification results.
+
 ## Current household ML and PV work
 
 For the shared WeatherNext solar forecast, start with the

@@ -4,8 +4,10 @@ Use the current task and its repository documentation to plan and track work.
 For shared solar forecasting, start with the
 [HOME agent prompt](docs/plans/earthship-solar/HOME-Earthship-Solar-Agent-Prompt.txt)
 and follow the [master goal](docs/plans/earthship-solar/Earthship-Solar-Thermal-PV-and-Shades-Master-Goal.md).
-Treat earlier workflow files as historical context. Preserve outstanding repair
-work and record progress alongside the relevant project documentation.
+For prior work, check the [outstanding work guide](docs/plans/outstanding-work.md)
+and [engineering records](docs/operations/records/README.md). Reconcile older
+checklists against later evidence before acting. Record progress in the
+relevant project documentation.
 
 Do not invoke Superpowers skills or use its workflow. Existing `.superpowers/`
 files are historical evidence, not current workflow instructions. This reflects

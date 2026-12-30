@@ -1,7 +1,8 @@
 # Post-upgrade repairs: deployed state and rollback
 
-OpenSpec change: `complete-post-upgrade-repairs`. OpenSpec is the active workflow;
-historical Superpowers files are retained evidence only.
+See the [repair checklist](records/complete-post-upgrade-repairs/checklist.md)
+and [implementation evidence](records/complete-post-upgrade-repairs/evidence.md).
+The following paths identify the original private backup locations.
 
 The RTL-SDR weather receiver uses the retained 25.02 compatibility release built
 against current librtlsdr. Receiver and OpenHAB freshness passed a600-sample,
@@ -72,7 +73,7 @@ All relative evidence paths above are under
 `artifacts/post-upgrade-repairs-20261024.local/`. Original failures, including
 OOM/process-limit refusals and incomplete observers, remain retained separately.
 Fresh post-integration runtime observations and maintained main tests are recorded
-in OpenSpec evidence and the final operator receipt; do not infer them from this
+in the [repair evidence](records/complete-post-upgrade-repairs/evidence.md) and the final operator receipt; do not infer them from this
 source manifest alone. LNbits/custom Strike remains outside this repair scope.
 
 
@@ -105,4 +106,4 @@ Both formerly deferred read-only scorers are actually rerun and exit0. No failed
 system/user units remain. Sudoers/package checks pass; Wi-Fi is up. Independent
 historical daily-source/AC-load qualification warnings remain; they are not
 rewritten to healthy or substituted with forecast data. Final receipts and the
-OpenSpec evidence file provide actual timestamps, limitations and rollback paths.
+[repair evidence](records/complete-post-upgrade-repairs/evidence.md) provide actual timestamps, limitations and rollback paths.

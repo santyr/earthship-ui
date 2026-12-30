@@ -50,7 +50,7 @@ partial-bundle publication/readback, cold packaging, compatible configuration
 pins, actual recovery and natural operation remain required before activation.
 No fitted artifact, model selection, service, timer or equipment setting has
 been changed by this source qualification. Full S00–S22/Q01–Q34/G0–G7 acceptance
-remains incomplete. See the OpenSpec independent-weather intake design.
+remains incomplete. See the [independent weather intake design](records/shared-household-state/independent-weather-intake-design.md).
 
 ## Cold package and compatibility checkpoint
 

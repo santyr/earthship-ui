@@ -136,5 +136,5 @@ are linked in `PARTIAL_DOMAIN_SOURCE_FLOW_REVIEW.json`. Implementation must reus
 the original collector/owner/budget, hand off source availability separately from
 the legacy forecast observation cache, use the same sole shared-state writer,
 and preserve original forecast inputs/issue/expiry without reissuing models.
-This remaining S02/S05/S08 requirement is tracked in OpenSpec; the receipt guard
+This remaining S02/S05/S08 requirement is on the [shared checklist](records/shared-household-state/checklist.md). The receipt guard
 and the previous forecast's scientific meaning are not to be weakened.

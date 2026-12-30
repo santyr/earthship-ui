@@ -74,7 +74,7 @@ literal bytes unchanged since before the natural run and matched the selected
 reader to live HTTP. Original packets, managed child journal and terminal
 service properties are retained in natural-packets/ and
 NATURAL_CALENDAR_VERIFICATION.json. No manual service start was substituted.
-Eighteen combined integration checks and strict OpenSpec validation passed.
+Eighteen combined integration checks and strict document validation passed.
 
 This qualifies the current native owner and HTTP consumer handoff. The old daily
 worker's own geometry-read/write path and reuse across numerical-model changes

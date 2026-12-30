@@ -13,7 +13,7 @@ It does not activate the integration checkout or replace selected model artifact
 | OpenHAB temperature polling and Bedroom identity/location | Reviewed installed source manifests and current provider files | Exact deployed provider and location records integrated |
 | RTL-SDR decoder compatibility | Active 25.02 `8e813` release with current librtlsdr | Installed selector and dependency/rollback documentation included; binary remains an external dependency |
 | Current forecast analytics and live health | `analytics-reader-release-2fd49d818476` | Companion `santyr/Solar_PV` main publication |
-| Project workflow | OpenSpec 1.15.0 integration | Project instructions, six generated OpenSpec skills, changes and evidence included |
+| Project workflow | Historical integration | The original merge included instructions, six generated skills and supporting records. The workflow has since been retired. |
 
 UI packaging contains historical Python context. That context was not copied over
 the separately selected native numerical source. The remote-main component-PV
@@ -35,6 +35,6 @@ Solar_PV electrical documentation on remote main is retained. No production
 service, scheduler, model selection, device or database was changed by this merge.
 
 The completed merge checklist, exact final test results and remote verification
-are recorded in `openspec/changes/merge-deployed-repairs-to-main/`. Local detailed
+are recorded in [the merge evidence](records/merge-deployed-repairs-to-main/evidence.md). Local detailed
 manifests and original failed checks are retained in
 `artifacts/merge-deployed-main-20261029.local/`.

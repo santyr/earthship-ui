@@ -139,7 +139,7 @@ calendar/component-byte mutation and child/parent computation-clock ordering.
 The final shared worker verified original bytes again before publication and
 inside the existing shared publication guard. The remaining-day derivative
 cannot predate its extended-PV parent. Twenty-four frontend checks and strict
-OpenSpec validation passed.
+document validation passed.
 
 Final original input proof input-proof-20261101T120244Z/ used 312 native prefix
 intervals plus 211 hourly suffix intervals: 523 intervals, 440,406 public state
@@ -222,7 +222,7 @@ numbers; it is not a naturally served second forecast. This proves the proposed
 reuse arithmetic/storage path, not an installed cache or a completed retention
 lifecycle. See writer/BACKBONE_NUMERICAL_QUALIFICATION.json and the retained
 original; implementation/qualification is specified in
-openspec/changes/shared-household-state/extended-pv-backbone-design.md.
+[the extended PV design](records/shared-household-state/extended-pv-backbone-design.md).
 
 Final operational status: UI selected; old publisher/model/registry and daily
 producer retained. Backbone implementation, final publisher selection, natural

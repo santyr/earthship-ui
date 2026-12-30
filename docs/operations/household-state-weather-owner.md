@@ -81,7 +81,7 @@ weakening the production API or assertions. The isolated fixtures do not claim
 actual operational publication or physical qualification.
 
 All runs used the existing 256–768 MiB, 24-task, 90-second admission. Strict
-OpenSpec validation and source whitespace checks pass. Tests cover original
+document validation and source whitespace checks pass. Tests cover original
 selector reuse, refusal of changed gates/runtime/site, no second acquisition,
 public revision binding, immutable compressed custody, matched cold numerical
 replay, aggregate quota refusal, failure after originals but before pointer,
@@ -182,7 +182,7 @@ aggregate quota refusal, failed-pointer custody, missing-blob confirmation
 refusal and v1 byte preservation. An initial invocation was refused because
 the sandbox could not reach the user service bus; the first admitted command
 then failed collection due to a missing import path. Both setup issues were
-corrected without changing resource limits or dropping tests. OpenSpec strict
+corrected without changing resource limits or dropping tests. Strict document
 validation and whitespace checks pass. These checks do not establish real-data
 storage savings or installed runtime behavior.
 

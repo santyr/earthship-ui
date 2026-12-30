@@ -21,7 +21,7 @@ source verifier. The main integration branch separately retains 92 broader
 checks and seven-output exact retained-data parity evidence. Source verification
 is distinct from staging, activation, natural operation and model qualification.
 
-The complete shared-state OpenSpec change remains normative and open. This
+The [full shared-state plan](records/shared-household-state/checklist.md) remains in scope. This
 checkout is a focused deployable native authority, not a replacement or reduced
 scope for the full S00–S22 plan.
 

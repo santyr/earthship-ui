@@ -28,6 +28,6 @@ receiver policy, forecast schedules and equipment-control permissions are unchan
 Deployed 2026-10-29: `artifacts/suggestion-refresh-20261029.local/ui-release-suggestions-20261029-a03`.
 Signed source: `0b52dc1`, branch `fix/suggestion-refresh-20261029`.
 Detailed qualification, original failures, deployment and guarded rollback are
-recorded in `openspec/changes/align-suggestion-refresh-cadence/evidence.md`.
+recorded in [the refresh evidence](records/align-suggestion-refresh-cadence/evidence.md).
 Live publication verification is recorded separately in
 `artifacts/suggestion-refresh-20261029.local/live-suggestions.json`.

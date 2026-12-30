@@ -33,7 +33,7 @@ profile failures, both native capsule versions, tamper refusal before selection,
 original Astro custody, incomplete coverage and unchanged existing composition.
 These tests do not establish live publication or predictive skill.
 The final affected run passed 51 tests and 47 subtests under the existing
-256–768 MiB, 24-task, 90-second admission guard. Strict OpenSpec validation and
+256–768 MiB, 24-task, 90-second admission guard. Strict document validation and
 `git diff --check` also passed.
 
 A read-only reconstruction of the actual 2026-10-31T22:15:15Z selected issue

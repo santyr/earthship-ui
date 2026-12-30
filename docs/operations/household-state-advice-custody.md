@@ -75,7 +75,7 @@ reversal; never delete original capsules or raise limits to bypass that gate.
 Dependency-aware lifecycle, mature outcomes and all full-plan gates remain open.
 
 The final affected run passed 105 checks plus eight subtests in 11.37 seconds
-under the original 256–768 MiB / 24-task / 90-second wrapper. OpenSpec strict
+under the original 256–768 MiB / 24-task / 90-second wrapper. Strict document
 validation and whitespace checks passed. This verifies source/private behavior,
 not operational selection or the full shared-state completion audit.
 

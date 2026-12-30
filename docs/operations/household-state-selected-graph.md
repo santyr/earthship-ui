@@ -133,7 +133,7 @@ configured-weather/measured-weather/energy-source/trajectory checks passed.
 The measured snapshot regression caught and resolved a missing local assignment.
 The existing lazy-validation counter test now expects no extra validation after
 constructor validation; new counter tests independently prove that construction
-and fresh contexts still audit. Strict OpenSpec validation passes.
+and fresh contexts still audit. Strict document validation passes.
 
 The v2 parity CLI matched all seven outputs exactly at 21:10:15 UTC: raw PV,
 current flows, constant storage, learned load, profiled storage, thermal and

@@ -1,6 +1,7 @@
 # Shared household state
 
-Revision-4 implementation work lives in OpenSpec change `shared-household-state`.
+See the [revision 4 checklist](records/shared-household-state/checklist.md)
+and [outstanding work guide](../plans/outstanding-work.md).
 The supplied planning package is retained byte-for-byte in
 `docs/earthship-shared-state-plan-2026-10-26-v4`. Its historical Superpowers
 workflow instruction is superseded by AGENTS.md; its technical requirements remain

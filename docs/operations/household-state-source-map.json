@@ -1119,7 +1119,7 @@
     "full_plan_complete": false,
     "automatic_actuation": false,
     "evidence": "artifacts/shared-extended-pv-20261101.local/",
-    "next_required_design": "openspec/changes/shared-household-state/extended-pv-backbone-design.md",
+    "next_required_design": "docs/operations/records/shared-household-state/extended-pv-backbone-design.md",
     "screenshots_visually_reviewed": [
       "ui/live-ui-before-publisher/home-1280.png",
       "ui/built-preview-extended/energy-1280.png"

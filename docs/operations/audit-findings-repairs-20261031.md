@@ -35,7 +35,7 @@ Equipment actuation was not enabled.
   A retained current-model report contains two fully source-backed one-hour
   outcomes; this is operational evidence, not model graduation or proven benefit.
 - Native advice retains forecast context and OpenHAB ownership with actuation off.
-- OpenSpec strict validation passed. Original checkout/index preservation passed.
+- Strict document validation passed. Original checkout/index preservation passed.
 
 UI authority:
 `artifacts/audit-findings-repair-20261031.local/release-cfccb67`.
