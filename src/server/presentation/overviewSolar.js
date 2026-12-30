@@ -29,7 +29,7 @@ export function prepareOverviewSolar(pvInput, station, history, nowMs, todayUpda
       powerLabel: power ? fmt(power.watts, ' W', 0) : 'PV input unavailable',
       powerColor: solarPvColor(power?.watts),
       todayLabel: dayDeadline ? history?.energy?.pvLabel ?? '—' : '—',
-      irradianceLabel: radiation ? fmt(radiation.value, ' W/m²', 1) : '—',
+      irradianceLabel: radiation ? fmt(radiation.value, ' W/m² (proxy)', 1) : '—',
       trend: trendSource ? history?.pvTrend ?? null : null,
     },
     provenance: {

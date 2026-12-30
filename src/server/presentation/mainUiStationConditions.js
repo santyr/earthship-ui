@@ -40,7 +40,7 @@ export function mainUiStationConditions(station, { auxiliary, nowMs, pressure, p
     data: {
       conditions: [
         card('Outdoor',fmt(outdoor,' °F',1),'iconify:mdi:home-thermometer',temperatureColor(outdoor)),
-        card('Sky',skyLabel,skyIcon,skyColor,detail('Solar ',reading('SolarRadiation'),' W/m²',0)),
+        card('Sky',skyLabel,skyIcon,skyColor,detail('Solar proxy ',reading('SolarRadiation'),' W/m²',0)),
         card('Humidity',fmt(outdoorHumidity,' %',0),null,humidityColor(outdoorHumidity,25,70),
           detail('Dew point ',reading('DewPointTemperature'),' °F',1)),
         card(pressure.label,fmt(pressure.value,' inHg',2),'iconify:mdi:gauge',
