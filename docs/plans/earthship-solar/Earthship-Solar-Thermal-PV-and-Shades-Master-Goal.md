@@ -4,6 +4,8 @@
 
 [Start the HOME agent](HOME-Earthship-Solar-Agent-Prompt.txt) · [Architecture and operating evidence](../../audits/2026-12-30-shared-state-review.md) · [Shared-state acceptance](shared-state-acceptance.md) · [Detailed engineering requirements](physical-models.md)
 
+[HOME release checks and results](../../operations/home-solar-evidence.md) · [Evaluation protocol](evaluation-record.md)
+
 ## What the household should be able to decide
 
 On a cold morning with clouds expected tomorrow, **can we count on enough heat and electricity through the next night, and would changing anything now help?** From one screen, a resident should see what has been measured, what will probably happen if the household continues as usual, the first time comfort or battery reserve is at risk, what could change that outcome, and when to look again. The next morning the system should be able to explain what actually happened, including what it got wrong.

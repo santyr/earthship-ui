@@ -79,6 +79,8 @@ original conditions and adjacent results.
   actual writer, readers and scorer use, and confirm scheduled publication
   and retention. This review authorizes no quota change or archive deletion.
 
+The [December 30 HOME review](../operations/home-solar-evidence.md) confirmed a later calibrated policy of 65,536 forecasts and 32,768 outcomes under 16 GiB. The shared archive has its own budget. Preserve both historical decisions and check natural maintenance and drain separately. The December 29 private handoff already contains all ten required files.
+
 ## Audit item F03
 
 The [October 31 audit](../operations/audit-findings-repairs-20261031.md)

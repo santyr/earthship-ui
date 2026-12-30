@@ -6,6 +6,8 @@ This register reconciles the [revision 4 requirements](../../earthship-shared-st
 
 For each requirement, update the private `REQUIREMENTS_STATUS.json` on HOME and summarize material changes here. Keep separate fields for source revision, test and result, selected release, naturally observed receipt and interval, forecast qualification, action evidence and authority. Record the owning component, missing evidence, exact next check, date and rollback reference. Use explicit unknown, blocked or inapplicable with reason. Accept equivalent current implementations after proving their behavior. Do not resurrect old component names to satisfy an inventory.
 
+**HOME check on December 30.** See the [current evidence](../../operations/home-solar-evidence.md) for the selected family, the distinct forecast issuer, service-level v6 compatibility, separate comfort preference, archive limits and readbacks. The ten prior files are present on HOME. Refresh them by reference. An isolated S15 evaluator test is insufficient to close S15–S17 in operation.
+
 ## Work by original task
 
 The Q column maps every original invariant to its tasks. Q31 applies to all 23 rows and forbids new automatic equipment operation or settings changes. These records document past checks. Reconfirm live status on HOME.

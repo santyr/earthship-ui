@@ -4,6 +4,8 @@
 
 Reviewed [earthship-ui at f90916a](https://github.com/santyr/earthship-ui/tree/f90916a8f3d7cd7f5e99bd94a0214c78176b42b8) against the [original revision 4 plan](../earthship-shared-state-plan-2026-10-26-v4/FULL_PLAN.md). Read the [acceptance register](../plans/earthship-solar/shared-state-acceptance.md) for the evidence still needed and the [master goal](../plans/earthship-solar/Earthship-Solar-Thermal-PV-and-Shades-Master-Goal.md) for implementation order.
 
+**HOME follow-up.** The [deployment and outcome record](../operations/home-solar-evidence.md) checks the selected releases directly. HOME uses v6 around v4 accounting and independently advancing shared forecasts. All ten private December 29 handoff documents were found and their hashes verified. Statements below about repository coverage describe the original review.
+
 ## Decision
 
 Keep the immutable household state, its original forecasts and the independent observation and protection paths. Finish the work between **a consistent forecast** and **an informed household choice**. The project has demonstrated the former on real issues. It has yet to demonstrate that routine operation consistently compares alternatives, improves consequential decisions and learns from their outcomes.
