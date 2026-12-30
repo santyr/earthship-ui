@@ -9,6 +9,7 @@ import { TELEMETRY_ALERT_ITEMS, createTelemetryAlertReader, createTelemetryAlert
 import { prepareEnergyAnalytics } from './energyAnalytics.js'
 import { prepareProfiledEnergy, createProfiledEnergyReader, createCalibratedEnergyReader } from './profiledEnergy.js'
 import { prepareWeatherSensitivity, createWeatherSensitivityReader } from './weatherSensitivity.js'
+import { prepareSolarOutlook } from './solarOutlook.js'
 import { prepareSharedForecastPanels, readSharedEnergyPerformance } from './sharedForecastPanels.js'
 import { prepareEnergyMonitoring, createEnergyMonitoringReader } from './energyMonitoring.js'
 import { prepareHouseholdInspection, createHouseholdInspectionReader } from './householdInspection.js'
@@ -59,6 +60,10 @@ export function householdPresentationPlugin({ upstream, authorization, scopes = 
   presentationSources = new Map(presentationSources)
   const adviceSource = sharedStateEnabled ? 'forecast-advice' : 'thermal-model'
   presentationSources.set('household-advice', householdAdviceSource(snapshots, adviceSource))
+  if (sharedStateEnabled) presentationSources.set('solar-summary',
+    projectedSnapshotSource(snapshots, 'solar-outlook', 'solar-summary',
+      ({ heatLabel, pvLabel, shadeLabel, issue }) => ({ heatLabel, pvLabel, shadeLabel, issue }),
+      ['bundleId', 'origin', 'resourceId', 'sourceValidUntil', 'automaticActuation']))
   if (sharedStateEnabled) presentationSources.set('energy-outlook',
     projectedSnapshotSource(snapshots, adviceSource, 'energy-outlook', 'energyOutlook'))
   presentationSources.set('household-advice-header', householdAdviceHeaderSource(snapshots, adviceSource))
@@ -84,7 +89,7 @@ export function householdPresentationPlugin({ upstream, authorization, scopes = 
     'shared-overview-bitcoin', 'overviewBitcoin', ['receiptAt', 'receiptSha256', 'clockMeaning', 'acquisition']))
   const weatherScopes = sharedStateEnabled ? ['shared-weather'] : []
   if (sharedStateEnabled) for (const [scope, source] of createSharedWeatherSources(snapshots)) presentationSources.set(scope, source)
-  const http = createPresentationHttp({ snapshots, sources: presentationSources, scopes: [...new Set(['connection-status', 'shared-embeddings', 'goat-feedings', 'clock', 'controls', 'telemetry-alerts', 'energy-analytics', 'profiled-energy', 'weather-sensitivity', 'shared-forecast-panels', 'energy-monitoring', 'household-inspection', 'shade-observations', 'thermal-model', 'station-status', FRONT_HOUSE_TEMPERATURE_SCOPE, 'home-live', 'bitcoin-card', 'zones', 'astronomy', 'outdoor-extrema', 'terrain-daylight', 'energy-forecast', 'storage-forecast', 'forecast-daily', 'forecast-hourly', 'forecast-comparison', 'shared-weather', ...FORECAST_DETAIL_SCOPES, ...scopes, ...presentationSources.keys()])] })
+  const http = createPresentationHttp({ snapshots, sources: presentationSources, scopes: [...new Set(['connection-status', 'shared-embeddings', 'goat-feedings', 'clock', 'controls', 'telemetry-alerts', 'energy-analytics', 'profiled-energy', 'weather-sensitivity', 'shared-forecast-panels', 'solar-outlook', 'energy-monitoring', 'household-inspection', 'shade-observations', 'thermal-model', 'station-status', FRONT_HOUSE_TEMPERATURE_SCOPE, 'home-live', 'bitcoin-card', 'zones', 'astronomy', 'outdoor-extrema', 'terrain-daylight', 'energy-forecast', 'storage-forecast', 'forecast-daily', 'forecast-hourly', 'forecast-comparison', 'shared-weather', ...FORECAST_DETAIL_SCOPES, ...scopes, ...presentationSources.keys()])] })
   const legacyItems = sharedStateEnabled ? [] : ['Forecast_10Day_JSON', 'Forecast_Daily_JSON', 'Forecast_Hourly_JSON', 'Thermal_Model_JSON', ...COMPARISON_ITEMS]
   const reader = createOpenhabItemReader({ upstream, authorization, maxItems: 99 + legacyItems.length, maxConcurrent: 8, maxBytes: 262144, things: ASTRONOMY_THINGS, items: [...new Set([...TELEMETRY_ALERT_ITEMS, 'Energy_Analytics_JSON', ...HOME_LIVE_ITEMS, ...GOAT_FEEDING_ITEMS, ...ASTRONOMY_ITEMS, ...INLINE_BATTERY_ITEMS, ...BITCOIN_CARD_ITEMS, ...SOLAR_NATIVE_TELEMETRY_ITEMS, 'WeatherStation_Quality_JSON', 'Shelly_HT1_Indoor_Temperature', 'Weather_Temperature_Evidence_JSON', ...FRONT_HOUSE_TEMPERATURE_ITEMS, ...SKY_PRESENTATION_ITEMS, ...legacyItems])], ...(fetchImpl ? { fetchImpl } : {}) })
   const recoveryPath = process.env.EARTHSHIP_STATION_HISTORY_RECOVERY_PATH
@@ -149,6 +154,7 @@ export function householdPresentationPlugin({ upstream, authorization, scopes = 
   const storage = sharedStateEnabled ? null : createEnergyForecastProducer({ reader: createLegacyStorageReader({ energyReader: legacyEnergyReader, calibratedReader }), snapshots, sharedStateEnabled, scope: 'storage-forecast', projectPresentation: prepareStorageForecast })
   const forecastReader = createForecastInputsReader({
     coreReader, supplementReader: createWeatherSupplementReader(),
+    readDayReview: sharedStateEnabled && coreReader.readDayReview ? () => coreReader.readDayReview() : undefined,
     readThermalPerformance: sharedStateEnabled ? () => readSharedThermalPerformance(sharedThermalPerformancePath) : undefined,
     readEnergyPerformance: sharedStateEnabled ? () => readSharedEnergyPerformance() : undefined,
     readMultidayCutoff: sharedStateEnabled ? createMultidayCutoffReader() : undefined,
@@ -157,8 +163,9 @@ export function householdPresentationPlugin({ upstream, authorization, scopes = 
     readAnalytics: sharedStateEnabled ? readAnalytics : null,
     reader: forecastReader, snapshots, lastWeather, additionalScopes: [...FORECAST_DETAIL_SCOPES, ...weatherScopes],
     projectPresentation: (input, options) => prepareForecastWithDetails(input, { ...options, sharedStateEnabled }),
-    projectAdvice: sharedStateEnabled ? ({ core }, nowMs) => prepareHouseholdAdvice(core, nowMs) : null,
+    projectAdvice: sharedStateEnabled ? ({ core, comparison }, nowMs) => prepareHouseholdAdvice(core, nowMs, comparison) : null,
     companionViews: sharedStateEnabled ? {
+      'solar-outlook': ({ core, yesterday }, options) => prepareSolarOutlook(core, { ...options, yesterday }),
       'shared-forecast-panels': ({ core, energyPerformance }, options) =>
         prepareSharedForecastPanels(core, { ...options, performance: energyPerformance }),
       'energy-forecast': ({ core }, options) => prepareEnergyForecast(core, { ...options, sharedStateEnabled }),

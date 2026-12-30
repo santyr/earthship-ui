@@ -13,7 +13,7 @@ const modules = {
    'ForecastShadowDetails','GoatFeedingsCard','Header','HeaderAlerts','HistoryChart','HourlyStrip','HouseholdAdvice','HouseholdObservation',
    'LegacyDecisionRecommendations','LegacyRecommendationPreview','OhIcon','PreparedSparkline','ProductionForecastDetails','ProfiledEnergy',
    'PvPotentialAccuracy','RecommendationPreview','SeasonCountdown','ShadeObservations','SharedForecastPanel','Shell','StatTile','StationStatus',
-   'Skylights','ThermalLoop','ThermalModelCard','ThermalModelPlot','Tile','Toggle','WeatherDetailModal','WeatherSensitivity'].map(name=>`src/lib/ui/${name}.svelte`),
+   'Skylights','SolarDetail','SolarOutlook','ThermalLoop','ThermalModelCard','ThermalModelPlot','Tile','Toggle','WeatherDetailModal','WeatherSensitivity'].map(name=>`src/lib/ui/${name}.svelte`),
   'src/lib/ui/tokens.js', 'src/lib/ui/icons/bi-common.json', 'src/lib/ui/icons/mdi-common.json',
   'src/lib/shades/ShadeAutomationControls.svelte', 'src/lib/shades/ShadeManualControls.svelte',
  ],

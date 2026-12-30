@@ -1,4 +1,5 @@
 <script>
+  import SolarOutlook from '../lib/ui/SolarOutlook.svelte';
   import { presentationScope, presentationScopeWithLegacy } from '../lib/presentation/state.js';
   const energyPresentation = presentationScope('energy-forecast');
   const dailyPresentation = presentationScope('forecast-daily');
@@ -113,12 +114,15 @@
 
   <div class="cell curtail-cell">
     <Tile label={preparedEnergy?.curtailmentTitle ?? 'Predicted Curtailment · Next 24 Hours'} accent={colors.advisory}>
+      <div class="curtail-wrap">
       <div class="curtail-body">
         <div class="curtail-value">{curtailText}</div>
         <div class="curtail-note">{SHARED_STATE_ENABLED ? "Selected scenario · conditional" : "Current-load estimate · uncalibrated"}</div>
         <div class="curtail-bar-track">
           <div class="curtail-bar-fill" style="width: {curtailPct}%; background: {colors.advisory}"></div>
         </div>
+      </div>
+      {#if SHARED_STATE_ENABLED}<SolarOutlook field="pvLabel" />{/if}
       </div>
     </Tile>
   </div>
@@ -320,7 +324,15 @@
   }
 
   /* ---- Curtailment ---- */
+  .curtail-wrap {
+    display: flex;
+    align-items: center;
+    height: 100%;
+    gap: .5rem;
+  }
   .curtail-body {
+    flex: 1;
+    min-width: 0;
     display: flex;
     flex-direction: column;
     justify-content: center;

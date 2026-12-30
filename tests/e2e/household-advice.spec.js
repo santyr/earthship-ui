@@ -4,15 +4,17 @@ import { resolve } from 'node:path'
 import { createHash } from 'node:crypto'
 import { createTelemetryAlertPresentation } from '../../src/server/presentation/telemetryAlerts.js'
 import { prepareEnergyLive } from '../../src/server/presentation/energyLive.js'
+import { prepareSolarOutlook } from '../../src/server/presentation/solarOutlook.js'
+import { solarIssue } from '../fixtures/solar-issue.mjs'
 import { prepareHouseholdAdvice } from '../../src/server/presentation/householdAdvice.js'
 import { installPreparedStream, publishPreparedScope } from './prepared-stream-fixture.js'
 
 const dist = process.env.EARTHSHIP_SHARED_DIST
 test.skip(!dist, 'Use playwright.advice.config.js with EARTHSHIP_SHARED_DIST set to a shared-state build')
 const origin = 'https://fixture.invalid'
-const issued = '2026-12-13T06:30:15Z'
+const issued = '2026-12-12T16:00:15Z'
 const now = Date.parse(issued)
-const deadline = '2026-12-13T06:45:15Z'
+const deadline = '2026-12-12T16:15:15Z'
 function sample() {
   const refs = { bundle_id: 'a'.repeat(64), input_snapshot_id: 'b'.repeat(64),
     valid_until: deadline, scenario_id: 'baseline' }
@@ -46,8 +48,8 @@ function measured(soc, at) {
   return { energy: prepareEnergyLive(readings(soc, at), at).data }
 }
 
-function scopes(state, at = now) {
-  const { views, energyOutlook } = prepareHouseholdAdvice(state, at)
+function scopes(state, at = now, comparison = null) {
+  const { views, energyOutlook } = prepareHouseholdAdvice(state, at, comparison)
   return {
     'household-advice-header': { text: views.all.text },
     'household-advice': { sharedAdvice: views },
@@ -89,8 +91,23 @@ for (const [width,height] of [[1340,800],[1280,720]]) {
       reads.add(u.pathname)
       return route.fulfill({ status:503, json:{status:'unavailable'} })
     })
-    const state = sample()
-    await installPreparedStream(page, { ...scopes(state), 'energy-live': measured(89, now) })
+    const state = { ...sample(), state_id: 'e'.repeat(64), applicability: { products: {} } }
+    const hold = { start:'2026-12-12T21:00:15Z', end:'2026-12-12T22:00:15Z', valid_until:deadline,
+      values:{ ac:.55, air:69, soc:48 }, comparison_id:'1'.repeat(64), parent_id:'2'.repeat(64) }
+    const rival = { status:'withheld', reason:'unknown_fan', values:{ac:null, air:null, soc:null},
+      comparison_id:'3'.repeat(64), scenario_id:'4'.repeat(64) }
+    const comparison = { hold, alternative:rival, stateId:state.state_id, confirmedAt:issued, evidenceId:'5'.repeat(64) }
+    const core = solarIssue(issued)
+    core.forecast.bundle_id = state.forecast.bundle_id
+    core.state_id = state.state_id
+    const sixth = { household_demand: .55, air_temperature: 69, reported_soc: 48 }
+    for (const p of core.forecast.products) {
+      if (p.target in sixth) p.intervals[5].value = sixth[p.target]
+    }
+    const solar = prepareSolarOutlook(core, { nowMs: now }).data
+    const { heatLabel, pvLabel, shadeLabel, issue } = solar
+    await installPreparedStream(page, { ...scopes(state, now, comparison),
+      'solar-summary': { heatLabel, pvLabel, shadeLabel, issue }, 'solar-outlook': solar, 'energy-live': measured(89, now) })
     await page.goto(origin + '/#/home')
     const header = page.locator('button.household-advice.header')
     const details = page.locator('.household-advice-details:popover-open')
@@ -102,12 +119,71 @@ for (const [width,height] of [[1340,800],[1280,720]]) {
       await header.click()
       await expect(details).toContainText('Baseline forecast · advice only')
       await expect(details).toContainText('have not been verified')
+      await expect(details).toContainText('Fan comparison withheld')
+      await expect(details).toContainText('0.55 kWh AC')
+      await expect(details).toContainText('Recheck by')
+      if (route === 'home') {
+        const example = { ...rival, status: 'illustration', values: { ac:.52, air:69.8, soc:null } }
+        const assumptions = { source:'isolated_fixture', watts:60, cooling_f_per_hour:1.6,
+          minutes_in_baseline:30, minutes_proposed:0 }
+        await publishPreparedScope(page,'household-advice',
+          scopes(state,now,{ ...comparison, hold:{ ...hold, assumptions }, alternative:example })['household-advice'])
+        await expect(details).toContainText('Fan example · simulation only')
+        await expect(details).toContainText('0.52 kWh AC')
+        await expect(details).toContainText('Compare 30 minutes with 0 minutes')
+        await expect(details).toContainText('Battery savings are unknown')
+        await contain(details)
+        await publishPreparedScope(page,'household-advice',scopes(state,now,comparison)['household-advice'])
+        await expect(details).toContainText('Fan comparison withheld')
+      }
       await contain(details)
       const selected = await active()
       expect(selected.filter(name => name === 'household-advice')).toHaveLength(1)
       expect(new Set(selected).size).toBe(selected.length)
       await details.getByText('Close details').click()
       await expect(details).toHaveCount(0)
+      if (['earthship', 'energy', 'shades'].includes(route)) {
+        const trigger = page.getByRole('button', {name:/Solar outlook/})
+        const dialog = page.getByRole('dialog', {name:'Solar outlook'})
+        await contain(trigger)
+        await expect.poll(active).not.toContain('solar-outlook')
+        await trigger.click()
+        await expect(dialog).toContainText('17.5 kWh DC')
+        await expect(dialog).toContainText('80.0 kWhₜₕ')
+        await expect(dialog.locator('figure svg')).toHaveCount(4)
+        await contain(dialog)
+        await expect(dialog.locator('figcaption').first()).toContainText('0.0–10.0 kWhₜₕ')
+        const box = await dialog.boundingBox()
+        expect(Math.abs(box.x - (width - box.width) / 2)).toBeLessThan(2)
+        expect(Math.abs(box.y - (height - box.height) / 2)).toBeLessThan(2)
+        const plots = await dialog.locator('section.plots').boundingBox()
+        const note = await dialog.locator('section.plots + p').boundingBox()
+        expect(note.y - plots.y - plots.height).toBeGreaterThanOrEqual(8)
+        const shade = dialog.locator('.shade-review')
+        await expect(shade).toHaveJSProperty('open', route === 'shades')
+        if (route === 'shades') {
+          await expect(shade).toContainText('No windows selected')
+          await expect(shade).toContainText('20.0 kWhₜₕ')
+          await expect(shade).toContainText('Bathroom and Bedroom stay excluded')
+          await expect(shade.locator('input,button,a')).toHaveCount(0)
+          await page.screenshot({path:testInfo.outputPath('solar-shades.png')})
+          await shade.locator('summary').click()
+        }
+        await dialog.getByText('Hourly projections').click()
+        await expect(dialog.locator('tbody:visible tr')).toHaveCount(24)
+        await contain(dialog)
+        await page.screenshot({path:testInfo.outputPath('solar-' + route + '.png')})
+        await publishPreparedScope(page,'solar-outlook',null)
+        await expect(dialog).toContainText('current solar outlook is unavailable')
+        await expect(dialog.locator('figure')).toHaveCount(0)
+        await page.keyboard.press('Escape')
+        await expect(dialog).toHaveCount(0)
+        await expect(trigger).toBeFocused()
+        await expect.poll(active).not.toContain('solar-outlook')
+        await publishPreparedScope(page,'solar-outlook',solar)
+      } else {
+        await expect.poll(active).not.toContain('solar-summary')
+      }
       if (route !== 'earthship') await expect.poll(active).not.toContain('household-advice')
     }
     await expect.poll(active).toContain('energy-outlook')

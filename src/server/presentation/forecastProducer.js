@@ -6,11 +6,13 @@ import { prepareEnergyAnalytics } from './energyAnalytics.js'
 export function createForecastProducer({ reader, snapshots, projectPresentation, projectAdvice = null, readAnalytics = null, additionalScopes = [], companionViews = {}, lastWeather = null, now = Date.now, schedule = setTimeout, cancel = clearTimeout }) {
   if (!Array.isArray(additionalScopes) || additionalScopes.length > 24 || new Set(additionalScopes).size !== additionalScopes.length || additionalScopes.some(scope => scope !== 'shared-weather' && !/^forecast-(detail|verification)-[0-9]$/.test(scope))) throw Error('Invalid forecast detail scopes')
   const companions = Object.entries(companionViews)
-  if (companions.some(([scope, project]) => !['energy-forecast', 'storage-forecast', 'thermal-model', 'shared-forecast-panels'].includes(scope) || typeof project !== 'function')) throw Error('Invalid companion forecast scopes')
+  if (companions.some(([scope, project]) => !['energy-forecast', 'storage-forecast', 'thermal-model', 'shared-forecast-panels', 'solar-outlook'].includes(scope) || typeof project !== 'function')) throw Error('Invalid companion forecast scopes')
   const weatherScopes = ['forecast-daily', 'forecast-hourly', ...additionalScopes]
   const scopes = [...weatherScopes, ...(readAnalytics ? ['energy-analytics'] : []), ...(projectAdvice ? ['forecast-advice'] : []), ...companions.map(([scope]) => scope)]
-  // Advice and accounting never use the last-weather cache.
-  const historical = scope => scope === 'forecast-advice' || scope === 'energy-analytics' ? null : lastWeather?.read(scope)
+  // Keep comparisons tied to a current confirmed issue. Only the original
+  // retained families may be presented as previously issued forecasts.
+  const currentOnly = new Set(['forecast-advice', 'energy-analytics', 'solar-outlook'])
+  const historical = scope => currentOnly.has(scope) ? null : lastWeather?.read(scope)
   const expiredFallback = lastWeather ? historical : undefined
   let running = false, startup = null, pending = null, poll = null, stopExpiryRefresh = null, latest = null, generations = {}
   const later = (fn, delay) => { const timer = schedule(fn, delay); timer?.unref?.(); return timer }
@@ -100,18 +102,18 @@ export function createForecastProducer({ reader, snapshots, projectPresentation,
         // A current envelope can describe unavailable thermal products. Preserve
         // the last trajectory in that case, while withdrawing any live advice.
         const current = scope === 'thermal-model' && value?.data.card?.state !== 'ready' ? null : value
-        const retained = current ?? lastWeather?.read(scope) ?? value
+        const retained = current ?? historical(scope) ?? value
         const reason = Date.parse(retained?.provenance.sourceValidUntil) <= at ? 'source-expired' : 'source-unavailable'
         pendingViews.push(change(scope, retained, reason))
       } catch {
-        pendingViews.push(change(scope, lastWeather?.read(scope) ?? null, 'invalid-presentation'))
+        pendingViews.push(change(scope, historical(scope) ?? null, 'invalid-presentation'))
       }
     }
     if (readAnalytics) pendingViews.push(analyticsChange(at))
     // A clock boundary can pass while preparing or serializing the group.
     // Re-evaluate once from the same acquisition at the current server clock.
     if (snapshots.publishBatch(pendingViews, { retryOnExpiry, expiredFallback }) === null) return project(false)
-    lastWeather?.remember(pendingViews.filter(({ name, value }) => name !== 'forecast-advice' && name !== 'energy-analytics' && (hasWeather || !weatherScopes.includes(name))
+    lastWeather?.remember(pendingViews.filter(({ name, value }) => !currentOnly.has(name) && (hasWeather || !weatherScopes.includes(name))
       && Date.parse(value?.validUntil) > now()))
   }
   let stopChanges = null, changed = false, lastRead = -Infinity

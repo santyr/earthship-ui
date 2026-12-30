@@ -1,4 +1,6 @@
 <script>
+  import SolarOutlook from '../lib/ui/SolarOutlook.svelte';
+  import { SHARED_STATE_ENABLED } from '../lib/household/stateModeFlag.js';
   import ShadeManualControls from '../lib/shades/ShadeManualControls.svelte';
   import ShadeObservations from '../lib/ui/ShadeObservations.svelte';
   import { onDestroy } from 'svelte';
@@ -131,6 +133,7 @@
       <p>{data?.countsLabel ?? 'Shade presentation unavailable'}</p>
     </div>
     <div class="shade-guidance"><ShadeObservations /></div>
+    {#if SHARED_STATE_ENABLED}<SolarOutlook field="shadeLabel" />{/if}
     <div class="release-state">
       <div role="status">{data?.releaseLabel ?? 'Presentation unavailable · movement disabled'}</div>
       {#if previewError}<div role="alert">{previewError}</div>{/if}

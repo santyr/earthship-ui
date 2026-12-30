@@ -1,0 +1,39 @@
+// PREPARED EXAMPLE ONLY. No commissioned Items or live mappings.
+// Logical windows in physical order. State only. No equipment binding or state writer.
+// Plain integers follow the adapter. 0 means fully open and 100 means fully closed.
+// Keep missing reports unknown. A restored value alone never establishes freshness.
+Group gShadePositions "Shade position readings"
+
+// Kitchen
+Number Shade_01_Position "Kitchen shade 01 [%.0f %% closed]" (gShadePositions) { autoupdate="false", stateDescription="" [readOnly=true, min=0, max=100, step=1] }
+Number Shade_02_Position "Kitchen shade 02 [%.0f %% closed]" (gShadePositions) { autoupdate="false", stateDescription="" [readOnly=true, min=0, max=100, step=1] }
+Number Shade_03_Position "Kitchen shade 03 [%.0f %% closed]" (gShadePositions) { autoupdate="false", stateDescription="" [readOnly=true, min=0, max=100, step=1] }
+Number Shade_04_Position "Kitchen shade 04 [%.0f %% closed]" (gShadePositions) { autoupdate="false", stateDescription="" [readOnly=true, min=0, max=100, step=1] }
+Number Shade_05_Position "Kitchen shade 05 [%.0f %% closed]" (gShadePositions) { autoupdate="false", stateDescription="" [readOnly=true, min=0, max=100, step=1] }
+Number Shade_06_Position "Kitchen shade 06 [%.0f %% closed]" (gShadePositions) { autoupdate="false", stateDescription="" [readOnly=true, min=0, max=100, step=1] }
+Number Shade_07_Position "Kitchen shade 07 [%.0f %% closed]" (gShadePositions) { autoupdate="false", stateDescription="" [readOnly=true, min=0, max=100, step=1] }
+Number Shade_08_Position "Kitchen shade 08 [%.0f %% closed]" (gShadePositions) { autoupdate="false", stateDescription="" [readOnly=true, min=0, max=100, step=1] }
+
+// Living room
+Number Shade_09_Position "Living room shade 09 [%.0f %% closed]" (gShadePositions) { autoupdate="false", stateDescription="" [readOnly=true, min=0, max=100, step=1] }
+Number Shade_10_Position "Living room shade 10 [%.0f %% closed]" (gShadePositions) { autoupdate="false", stateDescription="" [readOnly=true, min=0, max=100, step=1] }
+Number Shade_11_Position "Living room shade 11 [%.0f %% closed]" (gShadePositions) { autoupdate="false", stateDescription="" [readOnly=true, min=0, max=100, step=1] }
+Number Shade_12_Position "Living room shade 12 [%.0f %% closed]" (gShadePositions) { autoupdate="false", stateDescription="" [readOnly=true, min=0, max=100, step=1] }
+Number Shade_13_Position "Living room shade 13 [%.0f %% closed]" (gShadePositions) { autoupdate="false", stateDescription="" [readOnly=true, min=0, max=100, step=1] }
+Number Shade_14_Position "Living room shade 14 [%.0f %% closed]" (gShadePositions) { autoupdate="false", stateDescription="" [readOnly=true, min=0, max=100, step=1] }
+Number Shade_15_Position "Living room shade 15 [%.0f %% closed]" (gShadePositions) { autoupdate="false", stateDescription="" [readOnly=true, min=0, max=100, step=1] }
+Number Shade_16_Position "Living room shade 16 [%.0f %% closed]" (gShadePositions) { autoupdate="false", stateDescription="" [readOnly=true, min=0, max=100, step=1] }
+Number Shade_17_Position "Living room shade 17 [%.0f %% closed]" (gShadePositions) { autoupdate="false", stateDescription="" [readOnly=true, min=0, max=100, step=1] }
+
+// Bathroom
+Number Shade_18_Position "Bathroom shade 18 [%.0f %% closed]" (gShadePositions) { autoupdate="false", stateDescription="" [readOnly=true, min=0, max=100, step=1] }
+Number Shade_19_Position "Bathroom shade 19 [%.0f %% closed]" (gShadePositions) { autoupdate="false", stateDescription="" [readOnly=true, min=0, max=100, step=1] }
+Number Shade_20_Position "Bathroom shade 20 [%.0f %% closed]" (gShadePositions) { autoupdate="false", stateDescription="" [readOnly=true, min=0, max=100, step=1] }
+Number Shade_21_Position "Bathroom shade 21 [%.0f %% closed]" (gShadePositions) { autoupdate="false", stateDescription="" [readOnly=true, min=0, max=100, step=1] }
+
+// Bedroom
+Number Shade_22_Position "Bedroom shade 22 [%.0f %% closed]" (gShadePositions) { autoupdate="false", stateDescription="" [readOnly=true, min=0, max=100, step=1] }
+Number Shade_23_Position "Bedroom shade 23 [%.0f %% closed]" (gShadePositions) { autoupdate="false", stateDescription="" [readOnly=true, min=0, max=100, step=1] }
+Number Shade_24_Position "Bedroom shade 24 [%.0f %% closed]" (gShadePositions) { autoupdate="false", stateDescription="" [readOnly=true, min=0, max=100, step=1] }
+Number Shade_25_Position "Bedroom shade 25 [%.0f %% closed]" (gShadePositions) { autoupdate="false", stateDescription="" [readOnly=true, min=0, max=100, step=1] }
+Number Shade_26_Position "Bedroom shade 26 [%.0f %% closed]" (gShadePositions) { autoupdate="false", stateDescription="" [readOnly=true, min=0, max=100, step=1] }

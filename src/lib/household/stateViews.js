@@ -50,8 +50,10 @@ export function sharedStorageForecast(state,nowMs){
   stateId:state.state_id,bundleId:state.forecast.bundle_id,productId:p.product_id};
 }
 
-function rollingEnergy(product,origin,end){
- if(!product||product.temporal_kind!=='interval_total'||product.unit!=='kWh'||Date.parse(product.origin)!==origin)return null;
+// An interval total is uniform within its source step. Never substitute a
+// point sample, omit holes, or extrapolate past the end of the last step.
+export function rollingEnergy(product,origin,end,unit='kWh'){
+ if(!product||product.temporal_kind!=='interval_total'||product.unit!==unit||Date.parse(product.origin)!==origin)return null;
  let cursor=origin,total=0;const rows=[];
  for(const r of product.intervals){
   const start=Date.parse(r.start),stop=Date.parse(r.end);
@@ -62,13 +64,32 @@ function rollingEnergy(product,origin,end){
  }
  return null;
 }
+export function energyBuckets(window,origin,periodMs){
+ const buckets=new Map();
+ for(const row of window.rows){
+  for(let start=row.start;start<row.end;){
+   const index=Math.floor((start-origin)/periodMs);
+   const stop=Math.min(row.end,origin+(index+1)*periodMs);
+   const fraction=(stop-start)/(row.end-row.start);
+   buckets.set(index,(buckets.get(index)??0)+row.value*fraction);
+   start=stop;
+  }
+ }
+ return buckets;
+}
+// Only compare supported totals on the same boundary. A larger capture
+// cannot establish zero spare power. The tolerance covers summation noise.
+export function unusedPotential(potential, capture){
+ if(!Number.isFinite(potential)||!Number.isFinite(capture)||potential<0||capture<0||capture>potential+1e-8)return null;
+ return Math.max(0,potential-capture);
+}
 export function sharedEnergyForecast(state,nowMs){
  const pv=selectForecastProduct(state,{product:'potential_pv',nowMs});
  if(!pv||pv.entity_id!=='pv_array'||pv.physical_scope!=='array_dc')return null;
  const captured=selectForecastProduct(state,{product:'captured_pv',nowMs});
  const formatter=new Intl.DateTimeFormat('en-US',{timeZone:HOUSEHOLD_TIMEZONE,hour:'numeric',minute:'2-digit'});
  const remainingProduct=selectForecastProduct(state,{product:'remaining_day_potential_pv',nowMs});
- const origin=Date.parse(pv.origin),end=origin+24*3600000,buckets=new Map(),window=rollingEnergy(pv,origin,end);
+ const origin=Date.parse(pv.origin),end=origin+24*3600000,window=rollingEnergy(pv,origin,end);
  if(!window)return null;
  // The remainder is issued for the origin's local day. Its calendar deadline
  // is independent of the rolling forecast's source expiry.
@@ -80,19 +101,11 @@ export function sharedEnergyForecast(state,nowMs){
   &&localDateAt(midnight,HOUSEHOLD_TIMEZONE)!==originDate;
  const remaining=supported?rollingEnergy(remainingProduct,origin,midnight)?.total??null:null;
  const total=window.total;
- const periodMs=3*3600000;
- for(const row of window.rows){
-  for(let start=row.start;start<row.end;){
-   const index=Math.floor((start-origin)/periodMs);
-   const stop=Math.min(row.end,origin+(index+1)*periodMs);
-   const fraction=(stop-start)/(row.end-row.start);
-   buckets.set(index,(buckets.get(index)??0)+row.value*fraction);
-   start=stop;
-  }
- }
+ const periodMs=3*3600000,buckets=energyBuckets(window,origin,periodMs);
  const cap=captured?.entity_id==='pv_array'&&captured.physical_scope==='modeled_capture'?rollingEnergy(captured,origin,end)?.total??null:null;
+ const unused=unusedPotential(total,cap);
  const max=Math.max(1,...buckets.values());
  return {issuedAt:pv.origin,potentialRemainingTodayKwh:remaining,remainingDayEndMs:remaining===null?null:midnight,potential24hKwh:total,captured24hKwh:cap,
-  curtailment24hKwh:cap===null?null:Math.max(0,total-cap),curtailmentPct:cap===null?null:total>0?Math.max(0,total-cap)/total*100:0,
+  curtailment24hKwh:unused,curtailmentPct:unused===null?null:total>0?unused/total*100:0,
   periods:[...buckets].map(([i,value])=>({at:new Date(origin+i*periodMs).toISOString(),label:formatter.format(origin+i*periodMs).replace(' ','').toLowerCase(),pv:value,pct:value?Math.max(2,value/max*100):0}))};
 }

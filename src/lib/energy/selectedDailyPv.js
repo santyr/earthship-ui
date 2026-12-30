@@ -2,7 +2,7 @@ import {selectForecastProduct} from '../household/state.js';
 import {HOUSEHOLD_TIMEZONE} from '../site.js';
 import {localDateAt} from '../weather/forecastDetail.js';
 const parts=ms=>Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:HOUSEHOLD_TIMEZONE,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}).formatToParts(ms).map(p=>[p.type,p.value]));
-const nextDate=date=>new Date(Date.parse(date+'T12:00:00Z')+86400000).toISOString().slice(0,10);
+export const nextDate=date=>new Date(Date.parse(date+'T12:00:00Z')+86400000).toISOString().slice(0,10);
 export function selectedPvMidnight(date){
  const wanted=Date.parse(date+'T00:00:00Z');let at=wanted;
  for(let i=0;i<3;i++){const p=parts(at);const local=Date.parse(`${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}:${p.second}Z`);at+=wanted-local;}

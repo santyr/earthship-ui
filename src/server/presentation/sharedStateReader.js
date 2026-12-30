@@ -1,3 +1,6 @@
+import { createHash } from 'node:crypto'
+import { readConfirmedDayReview } from './dayReview.js'
+import { createDecisionReader } from './decisionReader.js'
 import { watch as watchDirectory } from 'node:fs'
 import { basename, dirname, resolve } from 'node:path'
 import { homedir } from 'node:os'
@@ -9,6 +12,8 @@ import { parseHouseholdState, HOUSEHOLD_STATE_MAX_BYTES } from '../../lib/househ
 // clock; the short acquisition cache cannot extend any source validity.
 export function createSharedStateReader({ path = resolve(homedir(), '.local/state/household-intel/shared-state/current.json'), now = Date.now, read = readObservation, validate = parseHouseholdState, watch = watchDirectory, cacheMs = 1000 } = {}) {
   if (!Number.isInteger(cacheMs) || cacheMs < 0 || cacheMs > 5000) throw Error('Invalid shared-state cache bound')
+  const decisions = createDecisionReader({ path, now })
+  const verified = new WeakMap()
   let cached = null, expires = 0, pending = null, closed = false
   let generation = 0, reading = 0, stopWatch = null, follow = null
   // Watch the parent so replacing the pointer does not strand a watch on
@@ -47,6 +52,7 @@ export function createSharedStateReader({ path = resolve(homedir(), '.local/stat
         return state
       }, HOUSEHOLD_STATE_MAX_BYTES)
       if (closed || !state) throw Error('Shared state unavailable')
+      if (state.advisories) verified.set(state, createHash('sha256').update(wire).digest('hex'))
       if (generation === version) { cached = state; expires = at + cacheMs }
       return { state, wire }
     } catch (error) { cached = null; expires = 0; throw error }
@@ -78,13 +84,23 @@ export function createSharedStateReader({ path = resolve(homedir(), '.local/stat
       const request = acquireOnce(false)
       return request.state ??= request.result.then(({ state }) => state)
     },
+    async readDayReview() {
+      if (closed) return null
+      const view = await readConfirmedDayReview(path, now())
+      return closed || !(view?.until > now()) ? null : view
+    },
+    async readComparison(state) {
+      if (closed || state !== cached) return null
+      const result = await decisions.read(state, verified.get(state))
+      return !closed && state === cached ? result : null
+    },
     // Direct GET shares only work in flight. Keep the original Python wire
     // representation for digest verification, never a reserialized JS object.
     readOriginal() {
       const request = acquireOnce(true)
       return request.original ??= request.result.then(({ wire }) => wire)
     },
-    close() { closed = true; stopWatch?.(); cached = null; expires = 0 },
+    close() { closed = true; stopWatch?.(); decisions.clear(); cached = null; expires = 0 },
     get statistics() { return { cached: cached !== null, pending: pending !== null, closed } },
   }
 }

@@ -1,3 +1,4 @@
+import { prepareComparison } from './decisionComparison.js'
 import { forecastLineage } from './forecastLineage.js'
 import { projectedSnapshotSource } from './projectedSnapshotSource.js'
 import { prepareEnergyOutlook, prepareStorageBasis } from './energyOutlook.js'
@@ -47,7 +48,7 @@ function emptyAdviceText(domain, advice) {
 
 // Fixed projections reuse the canonical selector; no raw advisory report leaves
 // this boundary. Unknown UI scopes receive the same empty view as no evidence.
-export function prepareHouseholdAdvice(state, nowMs) {
+export function prepareHouseholdAdvice(state, nowMs, review = null) {
   const views = {}
   const advice = selectHouseholdAdvice(state, { nowMs })
   // A configuration withdrawal hides the prior advisory, including its suggestions.
@@ -58,6 +59,7 @@ export function prepareHouseholdAdvice(state, nowMs) {
     nowMs < Date.parse(state.advisories?.valid_until)
   const limitation = withdrawn ? storageReasons.get(rule.reason)
     : storageReasons.get(advice?.reasons.find(reason => storageReasons.has(reason)))
+  const comparison = advice && !limitation ? prepareComparison(state, review, nowMs) : null
   const energyOutlook = prepareEnergyOutlook(advice)
   const storage = advice && !limitation && energyOutlook.minimumLabel && Array.isArray(state.forecast.products)
     ? selectForecastProduct(state, { product: 'reported_soc', scenarioId: 'baseline', nowMs }) : null
@@ -80,15 +82,22 @@ export function prepareHouseholdAdvice(state, nowMs) {
       text: suggestions?.map(s => s.text).join(' · ') || explanation || emptyAdviceText(domain, advice),
       reasonsLabel,
       scenarioLabel,
+      ...(comparison ? { comparison: comparison.view } : {}),
     }
   }
   if (Buffer.byteLength(JSON.stringify(views)) > 65536) throw Error('Advice presentation bound exceeded')
   const transitions = [state?.advisories?.evaluated_at, state?.advisories?.valid_until, state?.forecast?.valid_until]
     .map(value => Date.parse(value)).filter(value => Number.isFinite(value) && value > nowMs)
-  return { views, energyOutlook,
+  // This text carries the original opt-in, comfort limits and issue clock.
+  // Never reconstruct a second set of policy thresholds from the graph.
+  const comparisonText = advice?.scenario_id === 'baseline' &&
+    advice.reasons.includes('retained_baseline_comfort_comparison') &&
+    advice.outlook.status !== 'actual_critical' &&
+    advice.suggestions.some(s => s.domains.includes('thermal')) ? views.thermal.text : null
+  return { views, energyOutlook, comparisonText,
     parents: { ...forecastLineage(state?.forecast, basis ? [storage] : []), stateId: state?.state_id ?? null, bundleId: state?.forecast?.bundle_id ?? null },
-    nextEvaluationAt: Math.min(basis?.expires ?? Infinity, ...transitions),
-    provenance: { ...(advice && (advice.scenario_id === 'baseline' || advice.scenario_id === null) ? {
+    nextEvaluationAt: Math.min(basis?.expires ?? Infinity, comparison?.expires ?? Infinity, ...transitions),
+    provenance: { ...(comparison ? { comparison: comparison.provenance } : {}), ...(advice && (advice.scenario_id === 'baseline' || advice.scenario_id === null) ? {
       stateId: state.state_id, bundleId: advice.bundle_id, scenarioId: advice.scenario_id,
       inputSnapshotId: advice.input_snapshot_id,
     } : {}), advisoryId: state?.advisories?.advisory_id ?? null, evaluatedAt: state?.advisories?.evaluated_at ?? null } }

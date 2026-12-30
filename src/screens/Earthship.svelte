@@ -1,4 +1,5 @@
 <script>
+  import SolarOutlook from '../lib/ui/SolarOutlook.svelte';
   import {SHARED_STATE_ENABLED} from '../lib/household/stateModeFlag.js';
   import SharedForecastPanel from '../lib/ui/SharedForecastPanel.svelte';
   // Task 6.1 — Earthship console: the passive-thermal loop and greywater
@@ -66,6 +67,7 @@
           </span>
         </div>
         <div class="advisory-footer">{tomorrowHiLo}</div>
+        {#if SHARED_STATE_ENABLED}<SolarOutlook field="heatLabel" />{/if}
       </div>
     </Tile>
   </div>
