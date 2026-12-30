@@ -1,6 +1,6 @@
 # One WeatherNext solar forecast for PV, passive heating and shade control
 
-**Master goal for HOME • 30 December 2026 • v1.0**  
+**Master goal for HOME • 30 December 2026 • v1.1**  
 Project [santyr/earthship-ui](https://github.com/santyr/earthship-ui) · Reference revision [83738905](https://github.com/santyr/earthship-ui/tree/8373890546f04902435f5783e97bee98441d4a3d) · Local calendar `America/Denver`
 
 ## Mission
@@ -24,9 +24,9 @@ Build the first working system entirely with existing HOME data. Design the fore
 
 ## 1. Working agreement on HOME
 
-- Read `AGENTS.md`, `openspec/config.yaml` and the active `openspec/changes/complete-post-upgrade-repairs/` proposal, design and tasks. Use OpenSpec. Create or extend a linked, nonduplicative change for this goal. Retain unresolved repair work. Do not invoke Superpowers.
+- Read `AGENTS.md` and use the stages in §9 as the implementation checklist. Keep one progress record with the work. Preserve unresolved repairs and link existing evidence where it applies. Do not invoke Superpowers.
 - Verify the current branch, worktrees, running services, source revisions, selected thermal profile, writer, scorer, browser reader, weather inputs and active configuration before editing. The reference config names `.worktrees/production-weather-reuse-20261029` and an older numerical parent. Resolve differences against HOME and document which path actually serves the house.
-- Use [santyr/Solar_PV](https://github.com/santyr/Solar_PV/tree/91bb9af2500d8066965386c1a0f1cad0e87a50a3) as the electrical system reference. Read its `AGENTS.md`, `docs/architecture/current-system.md`, `docs/architecture/cross-repo-contracts.md` and `docs/operations/pv-forecasting.md`. Verify live topology and active data ownership. Keep forecast development in `earthship-ui`. Respect the sibling repository’s workflow and permission boundaries for any cross-project work. Preserve BMS, inverter, charge controller, generator, loads, protection, feeder and scheduling configuration.
+- Use the current [Solar_PV electrical system reference](https://github.com/santyr/Solar_PV/blob/main/docs/operations/pv-forecasting.md) for electrical assumptions and measurement boundaries. Read its `AGENTS.md`, `docs/architecture/current-system.md`, `docs/architecture/cross-repo-contracts.md` and `docs/operations/pv-forecasting.md`. Verify live topology and active data ownership. Keep forecast development in `earthship-ui`. Respect the sibling repository’s workflow and permission boundaries for any cross-project work. Preserve BMS, inverter, charge controller, generator, loads, protection, feeder and scheduling configuration.
 - Preserve unrelated edits, sensor identities and history, source clocks, accepted models, immutable releases, paired archives and rollback references. Keep private mappings, raw data and location details on HOME. Use synthetic fixtures or sanitized summaries in the public repository.
 - Use the existing fitting opt-in, scheduler and admission checks for CPU, memory, swap pressure, disk, workers and deadlines. Start with one bounded offline comparison, reuse retained inputs and cache deterministic geometry by identity. Defer expensive work under pressure without delaying the live producer. Record elapsed time, peak memory and storage change. Avoid changing budgets, purging archives or creating a competing weather collector.
 - Implement, test, replay and prepare the non-actuating release. Apply only within existing deployment authority and release procedures. Keep the current numerical selection during comparison. Never let this goal issue hardware commands, create a live movement queue, change an automation preference, or assume permission to commission devices. Existing manual controls and OpenHAB scheduling retain their owners.
@@ -232,7 +232,7 @@ For future admission, bind the exact issue, recommendation, membership, position
 
 ## 7. Prove which changes help
 
-Freeze the evaluation policy before opening holdouts. Record the selected incumbent, metrics, minimum practical effect, tolerated regressions, required coverage by regime, resource limits, minimum independent episodes and decision rule in OpenSpec. Use household comfort and planning consequences to justify thresholds. Compare both the prediction error and the cost of a wrong decision. If support is inadequate, retain the incumbent and publish the reason. Keep separate qualification decisions for the common sunlight model, each physical response, temperature forecasts, storage, advice and control.
+Freeze the evaluation policy before opening holdouts. Record the selected incumbent, metrics, minimum practical effect, tolerated regressions, required coverage by regime, resource limits, minimum independent episodes and decision rule in the progress record. Use household comfort and planning consequences to justify thresholds. Compare both the prediction error and the cost of a wrong decision. If support is inadequate, retain the incumbent and publish the reason. Keep separate qualification decisions for the common sunlight model, each physical response, temperature forecasts, storage, advice and control.
 
 ### Compare like with like
 
@@ -276,7 +276,7 @@ Expose a compatible versioned extension or companion projection. Include the par
 
 ## 9. Execution order and proof of completion
 
-Treat these as work packages in one OpenSpec plan. Run independent comparisons as resources permit. Continue the remaining work even if one candidate loses.
+Use these stages to track the shared forecast and both response models. Run independent comparisons as resources permit. Continue the remaining work even if one candidate loses.
 
 | Stage | Deliverable | Observable exit condition |
 |---|---|---|
@@ -288,7 +288,7 @@ Treat these as work packages in one OpenSpec plan. Run independent comparisons a
 | 5 • Delivery | Integrated views, bounded shadow run, release and rollback instructions | Tests and browser checks pass, failure isolation works and installed status is reported honestly. |
 | 6 • Qualification | Prospective comparison, operating notes, commissioning handoff | Each product has a supported release decision or documented evidence gap with the next eligible evaluation. Physical automation remains a separate future release. |
 
-At each checkpoint update OpenSpec and a concise progress record with revision, tested commands, resource use, evidence location, coverage, result, open questions and next work. Summarize for the household in plain language. Provide a runnable read-only replay command and a sample sanitized report, including comparisons that did not improve accuracy.
+At each checkpoint update the progress record with revision, tested commands, resource use, evidence location, coverage, result, open questions and next work. Summarize for the household in plain language. Provide a runnable read-only replay command and a sample sanitized report, including comparisons that did not improve accuracy.
 
 Run focused numerical, replay, provenance, integration and model-selection tests in the project’s supported environment. Include malformed and stale data, mismatched releases, clock and epoch changes, incomplete archive support, prolonged clouds, shared-cache invalidation, resource refusal and interrupted publication. Run `npm run test:unit`, `npm run build`, `npm run test:e2e` and `npm run test:geometry` for affected UI work. Report skipped checks explicitly. Use isolated browser fixtures for simulated devices. Verify that ordinary forecasts and user controls still work with the candidate disabled.
 
