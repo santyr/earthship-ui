@@ -174,8 +174,8 @@
   "inventory_complete": false,
   "retirement_actions_performed": false,
   "forecast_issuer": "household-calibrated-energy.service",
-  "selected_writer_revision": "a3b81413e504af05b0c7c348fe62f87b7c627467",
-  "selection_checked_at": "2026-12-29T12:35:36+00:00",
+  "selected_writer_revision": "ad471025432b4cde10fa953e42582d07214a5712",
+  "selection_checked_at": "2026-12-30T14:46:47+00:00",
   "earlier_writer_revisions": [
     "6d7129a6a73879d04c1645138076cf2d6e9ea239",
     "3781994a7714740fd9a3fe9f03b3567d18fd3a3d",
@@ -191,8 +191,10 @@
     "10f731f6c189c8fb6ad1c65d11cd7f3d1b9d466b",
     "bc7222d8d0eee797bc83729fe6b203ce1ea0e796",
     "eb1a0af75463e52f0a4a00206bb50ce80e3eddd6",
-    "a7452cf535bc5dfcb7c08fc6c5f64d37a9f6d19a"
+    "a7452cf535bc5dfcb7c08fc6c5f64d37a9f6d19a",
+    "a3b81413e504af05b0c7c348fe62f87b7c627467",
+    "e0e8d5f892d54e78b5eaa747a378e9e92cee42ba"
   ],
-  "selected_deployment_sha256": "2812b5fc1b59ea15845881d83a2453ce630579124c33f58f4ea578e509fedb42",
-  "issuer_deployment_sha256": "2812b5fc1b59ea15845881d83a2453ce630579124c33f58f4ea578e509fedb42"
+  "selected_deployment_sha256": "d0420f5c9510c29fdb7093e62db021e3a7cd4fe1ea74073023e61340a8aa98d6",
+  "issuer_deployment_sha256": "ef9d4f810f2ba42d9588f81fe286a2ee2a0e19c7d40158e8ddeec33805d2186f"
 }

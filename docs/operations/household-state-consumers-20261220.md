@@ -7,6 +7,30 @@ the original rollout observations. The disabled flags in the December
 inventory describe the legacy branches at the recorded baseline. They do
 not prove that a service, Item, endpoint or external client is inactive.
 
+## Selection checked December 30 at 14:46 UTC
+
+HOME had moved from publisher `a3b81413` through `e0e8d5f8` to `ad471025`
+with controller `ee8c68e5`. At 07:46:47 MST the selected family deployment
+was `d0420f5c`. The forecast issuer still used deployment `ef9d4f81`.
+The [runtime reconciliation](home-solar-evidence.md) records the distinct
+roles of those selections. The authority check matched 658 sources, 22 unit
+roles, eleven active triggers and the shared store. Standalone household
+observation capture and delivery remained parked. Restarting them would be
+an invalid reversal. The selected UI release was `e9442b9c`.
+
+The independent generation 30353 read covered the 07:45:15 issue. The
+earlier learner's activation and the sampled read are separate evidence.
+The exact interval immediately after its scheduled run was unobserved.
+Keep the prior observations below intact.
+
+The MainUI check covered 13 pages, four widgets and 196 expressions with
+all referenced widgets resolved. None bound the 36 tracked Item names
+directly or via widget parameters. Two pages referenced a forecast bridge
+and one referenced a weather bridge. Rule and HTTP consumers still matter.
+Keep all eight legacy records and the historical score readers. Recheck the
+consumer map after the next selection, before any writer reversal and before
+retiring any interface. This review changed no routes, equipment or Items.
+
 ## Selection checked December 29 at 12:35 UTC
 
 HOME used publisher `a3b81413` with controller `cc4e4d40`. Both deployment
