@@ -1,307 +1,157 @@
-# One WeatherNext solar forecast for PV, passive heating and shade control
+# Earthship UI master goal · One household state for decisions about heat and power
 
-**Master goal for HOME • 30 December 2026 • v1.1**  
-Project [santyr/earthship-ui](https://github.com/santyr/earthship-ui) · Reference revision [83738905](https://github.com/santyr/earthship-ui/tree/8373890546f04902435f5783e97bee98441d4a3d) · Local calendar `America/Denver`
+**HOME · v2 · December 30, 2026 · America/Denver**
 
-## Mission
+[Start the HOME agent](HOME-Earthship-Solar-Agent-Prompt.txt) · [Architecture and operating evidence](../../audits/2026-12-30-shared-state-review.md) · [Shared-state acceptance](shared-state-acceptance.md) · [Detailed engineering requirements](physical-models.md)
 
-**One WeatherNext issue → one site solar resource → two receiving surfaces.** Calculate available sunlight once upstream. Share the result across electrical and thermal forecasting, shade planning and the UI. Answer three electrical questions alongside the thermal outlook. How much electricity could the array produce? How much can we use or store? When will the battery recover? Evaluate a cloudy spell consistently across both systems. Improve the production forecast even if the thermal and shade work needs longer observation.
+## What the household should be able to decide
 
-Help the household decide **how much sunlight to admit now to stay comfortable through the next night and the next stretch of cloudy weather**. Estimate solar energy arriving at the glass, heat entering the house, heat retained and later released, and the likely hallway temperature under alternative choices. Show how much we know, where uncertainty matters, and when to reconsider.
+On a cold morning with clouds expected tomorrow, **can we count on enough heat and electricity through the next night, and would changing anything now help?** From one screen, a resident should see what has been measured, what will probably happen if the household continues as usual, the first time comfort or battery reserve is at risk, what could change that outcome, and when to look again. The next morning the system should be able to explain what actually happened, including what it got wrong.
 
-Build the first working system entirely with existing HOME data. Design the forecast, window registry and scenario engine now so that installing automated shades will add observed state and a controllable input to the same system. Eventually the agent should be able to manage shade groups proactively, learn from the outcomes and respect each household override. That later release requires physical commissioning, evidence and explicit owner authorization.
+Finish the common household state and use it to compare ordinary behavior, passive solar admission, ventilation and genuinely flexible loads. Make electricity production and thermal performance equally important. When a choice depends on missing information, say which observation would change the answer. Preserve a useful live console even if every forecast, archive operation or external service fails.
 
-### What to deliver now
-
-1. One versioned site sunlight model per household forecast, traceable to WeatherNext. Supply five-minute integration and surface projections where supported.
-2. A physical PV forecast with separate estimates for available DC generation, controller delivery, load, storage, curtailment, overnight minimum battery SoC and recovery time. Evaluate this against current production and simple references.
-3. A tested comparison with the currently selected hallway forecast. Learn nighttime cooling, daytime heat storage and later release. Carry the simplest useful model forward.
-4. A read-only thermal outlook, including tomorrow morning’s low, overheating risk, expected solar collection and a conditional estimate of how long the house can stay comfortable. Show what remains unavailable.
-5. A 26-window simulator and planner that compares holding position with alternative shade schedules in all four zones. Implement and test the future decision path with simulated feedback now. Record shadow decisions where suitable without dispatching them.
-6. A replayable evidence record, performance report, operating guide, commissioning checklist and rollback procedure. Leave the current forecast and control owners working throughout.
-
-**First useful result.** Reproduce one confirmed winter household forecast from original inputs, including PV, demand, battery and thermal products. Print an hourly table of horizontal radiation, sunlight on the glass, unshaded heat gain, sunlight on panels, potential DC, modeled capture, measured controller input/output where present, battery SoC, hallway forecast and observed hallway temperature. Include totals, gaps and source flags. Repeat on a contrasting day. Do this before investing in a larger learner or dashboard.
+**Starting judgment.** The [December review](../../audits/2026-12-30-shared-state-review.md) found coherent published data on a real issue, consequential errors during cloudy weather, and a gap between the tested scenario engine and the operating advice path. Keep the existing acquisition, archive, graph and publication mechanisms. Prove the whole path for one decision first, then improve the physics behind the same interfaces. Retain each previous producer so earlier predictions remain reproducible.
 
 ## 1. Working agreement on HOME
 
-- Read `AGENTS.md` and use the stages in §9 as the implementation checklist. Keep one progress record with the work. Preserve unresolved repairs and link existing evidence where it applies. Do not invoke Superpowers.
-- Verify the current branch, worktrees, running services, source revisions, selected thermal profile, writer, scorer, browser reader, weather inputs and active configuration before editing. The reference config names `.worktrees/production-weather-reuse-20261029` and an older numerical parent. Resolve differences against HOME and document which path actually serves the house.
-- Use the current [Solar_PV electrical system reference](https://github.com/santyr/Solar_PV/blob/main/docs/operations/pv-forecasting.md) for electrical assumptions and measurement boundaries. Read its `AGENTS.md`, `docs/architecture/current-system.md`, `docs/architecture/cross-repo-contracts.md` and `docs/operations/pv-forecasting.md`. Verify live topology and active data ownership. Keep forecast development in `earthship-ui`. Respect the sibling repository’s workflow and permission boundaries for any cross-project work. Preserve BMS, inverter, charge controller, generator, loads, protection, feeder and scheduling configuration.
-- Preserve unrelated edits, sensor identities and history, source clocks, accepted models, immutable releases, paired archives and rollback references. Keep private mappings, raw data and location details on HOME. Use synthetic fixtures or sanitized summaries in the public repository.
-- Use the existing fitting opt-in, scheduler and admission checks for CPU, memory, swap pressure, disk, workers and deadlines. Start with one bounded offline comparison, reuse retained inputs and cache deterministic geometry by identity. Defer expensive work under pressure without delaying the live producer. Record elapsed time, peak memory and storage change. Avoid changing budgets, purging archives or creating a competing weather collector.
-- Implement, test, replay and prepare the non-actuating release. Apply only within existing deployment authority and release procedures. Keep the current numerical selection during comparison. Never let this goal issue hardware commands, create a live movement queue, change an automation preference, or assume permission to commission devices. Existing manual controls and OpenHAB scheduling retain their owners.
-- Track code, tests, installation, publication, actual observations and qualification separately. Continue independent work when a later stage needs hardware, a season of observations or authority. Report exactly which stage is waiting.
+Read [AGENTS.md](../../../AGENTS.md), the review and the [acceptance register](shared-state-acceptance.md). The [revision 4 plan](../../earthship-shared-state-plan-2026-10-26-v4/FULL_PLAN.md) defines the shared-state invariants and release gates. This goal sets implementation order. [Physical models](physical-models.md) is part of this goal and retains the equations, configuration, experiments, UI requirements, commissioning conditions and source map. Keep the existing filenames so other projects can continue to point here.
 
-## 2. Establish one inventory and one source of truth
+- Verify local changes, running units, selected release and model profiles, original receipt readers, source and mapping epochs, scheduler budgets and rollback references before editing. Trace what runs. Git history and a passing helper test alone cannot identify it.
+- Implement with existing sensors, intake and admitted resources. Preserve private configuration, unrelated worktrees, deployment pins, selected forecasts, independent protections and original records. Keep location, raw household data and bindings on HOME.
+- This release is **read-only for equipment**. No commissioning, new movement queue, schedule, preference changes, equipment commands, protection changes or implicit approval. Existing manual controls retain their paths. Only deploy within current authority. Test against disposable fixtures and archived inputs first.
+- Keep one evidence record as described in the register. Reconcile [outstanding work](../outstanding-work.md), including archive capacity and legacy backlog, against actual receipts. Apply no historical cutover from an unchecked box.
 
-Record the following as a versioned physical configuration with units, source, confirmation date, uncertainty, effective time and content identity. Reconcile the existing private advice geometry. Preserve the strict v1 reader and earlier replay. Derive total area from individual records so that later measurements can replace assumptions without changing old forecasts.
+### Ownership across the Earthship
 
-| Input | Initial value | Meaning |
+| Owner | Contract with this project |
+|---|---|
+| OpenHAB and existing telemetry adapters | Own physical observations, alarms, manual actions, device permissions, overrides and schedules. Preserve original event and receipt clocks through weather station, LoRaWAN and other adapters. Greywater, the Lightning Goats feeder and nightly policy remain independently controlled. Their observed demand stays in the energy balance. |
+| [Solar_PV](https://github.com/santyr/Solar_PV/blob/main/docs/architecture/current-system.md) | Owns electrical meaning, topology, mapping, meter boundaries, hardware constraints and history. Check its agent guidance, [cross-repo contracts](https://github.com/santyr/Solar_PV/blob/main/docs/architecture/cross-repo-contracts.md) and [forecasting reference](https://github.com/santyr/Solar_PV/blob/main/docs/operations/pv-forecasting.md). Reconcile differences at the adapter. Keep the household forecast in earthship-ui. |
+| Earthship UI on HOME | Owns the selected issue, shared computation, model comparison, conditional advice and outcome review. The server prepares views. Svelte renders them through the same-origin interface. Neither a browser nor an OpenHAB rule selects a different model. |
+| [LEX](https://github.com/santyr/lex/blob/main/TRACKER.md) and [Lexmem](https://github.com/santyr/lexmem/issues/6) | May later consume a permitted, redacted account of a decision and its outcome. Household service must work with no memory system, network export or agent present. No downstream record can grant equipment authority. |
+
+## 2. Finish shared state as a coherent architecture
+
+Keep the current program modular within its existing processes. Use a small common vocabulary, independent domain calculations and one owner for composing and confirming a release. **One state is a consistent view over several clocks.** Avoid a growing mutable object containing every sample or a new service for each domain.
+
+| Record | What it means | Change rule |
 |---|---|---|
-| Front glazing | 26 conventional clear double-pane units | Owner report. Assume equal apertures until individually verified. |
-| Exposed size | 32 in wide × 88 in along the slope | Treat as clear area for now. Flag any later discovery that the dimensions include frames. |
-| Area | 1.81677056 m² each, 47.23603456 m² total | One aperture per insulated unit. No second pane multiplier or tilt correction to area. |
-| Orientation | 165° clockwise from true north, 64.5° above horizontal | Use the glazing plane separately from the PV plane. No front overhang reported. |
-| Solar heat gain coefficient | 0.760 at normal incidence, 0.659 hemispherical | Engineering priors for clear double glazing, not measured product ratings. Keep the angle curve, uncertainty and source version. |
-| Ground reflectance | 0.20 starting assumption | Compare snow-free and high-reflectance sensitivities. Treat snow cover as unknown unless an existing source supports it. |
-| Location and time | Existing site-bound geometry and Denver calendar | Preserve UTC instants, original issue and receipt clocks. Use the exact configured site. |
-| Terrain | Existing PVGIS skyline, 48 samples at 7.5° spacing | Map estimate. Local obstructions and diffuse sky visibility remain uncertain. |
+| Observation snapshot | Measured, reported, estimated and unknown facts with entity, units, source, observed and available times, quality, epoch and expiry | New evidence advances current conditions. Corrections are appended and can revoke applicability. |
+| Issued forecast | Frozen input snapshot, knowledge cutoff, original weather segments, selected models, configuration, supported intervals and baseline assumptions | Reproduce from original inputs without network access. A new reading cannot recenter the old trajectory or extend its deadline. |
+| Comparison set | One parent issue and baseline, distinct child scenarios with prescribed actions, weather realizations, results, dependencies and gaps | Every candidate uses the same starting conditions. Keep weather alternatives separate from action IDs. Compare each action with hold under the same weather. |
+| Decision | Evaluated comparison, current snapshot, policy revision, eligibility, reason, constraints, validity and next review | Recheck eligibility on material evidence or policy change. Revoke stale advice independently of the original issue. |
+| Outcome | Issued prediction, delivery evidence, resident response if known, independent measurements, actual exposure, model errors and unresolved causes | Score only mature targets. Keep corrections, missing outcomes and changed behavior visible. No measured outcome exists for the unchosen path. |
 
-**Shade registry.** Reuse the current catalog and stable IDs. Keep window identity, zone, physical location, exposed area, indoor/exterior placement, covering type, travel direction, limits, feedback capability, commissioning epoch and optional device binding separate. Support multiple windows per motor or group through explicit coverage mappings. Never count an aperture twice. Allow unknowns and revision history.
+These are logical boundaries. Reuse existing IDs, immutable stores, schemas and release mechanisms wherever they express the contract. Version incompatible changes. Bind a compact confirmed root to exact, bounded details by identity. Never resolve an old reference against a mutable “latest” file. Keep the root within 512 KiB. Preserve the current 32 MiB and 1,024-entry numerical cache ceilings and tighter runtime limits where applicable.
 
-| Zone | Planned slots | Count | Approximate area | Existing permission item |
-|---|---|---:|---:|---|
-| Kitchen | 1–8 | 8 | 14.53 m² | `Shade_Kitchen_RecommendationAutomation` |
-| Living Room | 9–17 | 9 | 16.35 m² | `Shade_LivingRoom_RecommendationAutomation` |
-| Bathroom | 18–21 | 4 | 7.27 m² | `Shade_Bathroom_RecommendationAutomation` |
-| Bedroom | 22–26 | 5 | 9.08 m² | `Shade_Bedroom_RecommendationAutomation` |
+### Target data flow
 
-Slot assignments describe the plan. Confirm real channel order, position polarity, travel, grouping and one-to-one correspondence at installation. Use percent **open**, with 0 closed and 100 open, inside the model. Translate each provider convention only at a verified boundary.
+The two paths into the console serve different needs. Live measurements and alarms stay available while the household evaluates alternatives. The outcome review is downstream of delivery and cannot change an issued result.
 
-### Inventory current measurements
-
-Produce a coverage table for each input with units, source Item, actual sampling, persistence semantics, valid intervals, sensor or receiver epochs, freshness, gaps, availability clock and admissible use. Inspect existing data before assuming that a named Item is functioning.
-
-| Existing source | Use | Constraint |
-|---|---|---|
-| Hallway air and north-wall readings | Initialize, fit and score air and mass response separately | A wall sensor is a local proxy. Hallway accuracy cannot establish bedroom comfort or floor temperature. |
-| Outdoor temperature, wind and available humidity | Heat exchange, forecast uncertainty and ventilation context | Verify alignment and source quality. Unobserved ventilation stays unknown. |
-| Original forecast solar fields and geometry | Predict energy from the weather available at each issue | Preserve direct/total support flags, source run, timing and transitions between forecast products. |
-| `AmbientWeatherWS2902A_SolarRadiation` | Local timing and relative light checks | Lux-derived proxy. Verify conversion, cap and epoch. Do not infer absolute radiometer accuracy or apply conversion twice. |
-| PV input, charge phase, battery state and load | Independent timing check and possible internal heat covariates | Separate potential, accepted generation and curtailed periods. Household consumption can include outside loads. Never equate PV watts with glazing input. |
-| Existing journals, shade reports, opening, fan or occupancy records | Explain transitions and identify uncertain episodes | Verify actual evidence role. A switch, request, light change or receipt alone cannot establish airflow, occupancy, glass exposure or movement. |
-
-No purchase, added sensor, new data subscription, manual daily logging or physical experiment is a prerequisite. When inputs are absent, return reduced confidence, a bounded scenario or an explicit unavailable reason appropriate to the affected output.
-## 3. Build one shared WeatherNext solar resource
-
-**One producer owns weather selection, source normalization, geometry, irradiance reconstruction, skyline masking, common solar uncertainty and any qualified site correction.** Make this a named component of the current household issue. The PV, glazing, shade and UI code consume it by reference. One shared library called separately by each consumer is still duplicate computation. The runtime must reuse one result.
-
-| Layer | Owned calculation | Output |
-|---|---|---|
-| Existing household weather selection | Freeze the original WeatherNext near-term and extended runs, availability, intervals, site and clock | One traceable weather selection per issue |
-| Site sunlight | Reconstruct GHI, DNI and DHI, apply common terrain once, estimate uncertainties and available direct-sun windows | One immutable time series with common scenario IDs |
-| Shared surface projection | Apply the same transposition routine to each distinct orientation and local obstruction profile | Incident beam, sky and ground components for glass and panels |
-| PV response | Module temperature, conversion, PV-specific losses, controller, household demand and storage | Potential and delivered electricity, curtailment and battery outlook |
-| Glazing response | SHGC, individual shade optics, redistribution and building heat exchange | Conditional heat, temperature, reserve and shade outlook |
-| Decision and UI | Compare results under the same issue and scenario | Advice with uncertainty, provenance, eligibility and next review |
-
-### Producer and consumer contract
-
-- Trace the installed WeatherNext intake through the original weather selection and PV component path. Extract or expose the already validated atmosphere calculation upstream of both branches. Extend the current compute owner, with existing source admission and receipt rules. Do not start a second WeatherNext download, station pipeline, forecast timer, database or UI-side model.
-- Freeze a versioned `solar_resource_id` under the common forecast. Bind issue and availability times, provider runs by interval, source hashes and grid, site, geometry, skyline, weather selection, units, support and fallback rules, correction fit, scenario set and algorithm version. Reuse the existing identity and archive mechanisms. Keep the issue reference separate from any content cache key so identical input blocks can be shared safely.
-- For each interval retain UTC start/end, elapsed seconds, original horizontal total and direct energy if supplied, sun elevation/azimuth, horizon angle, visibility, raw and site-adjusted irradiance components, terrain loss, quality, method and uncertainty. Reference air temperature, wind and other same-issue weather by the common selection. Store coverage and resolution, including coarser source periods. A fine integration grid does not imply fine weather observations.
-- Produce the union of supported intervals once. Each branch consumes an exact time slice, even when the thermal horizon is shorter. Split at UTC hour and provider seams. Bind the near-term and extended WeatherNext profiles as selected at issue time. Require a complete, unique source for each instant. Prevent duplication, gaps disguised as zeroes and later revisions entering an earlier forecast.
-- Use one bounded computation per unique input, interval set and scenario. Coalesce concurrent requests. Reuse the same retained result during retries and prepare it once for all shade schedules. Compute each distinct receiving plane once per scenario. For 26 identical apertures reuse the glass plane. Local obstructions may require separate surface factors. Keep position and motor changes downstream.
-- Propagate the same plausible clear, cloudier and intermediate trajectories through both branches. Use retained ensemble members if actually available, otherwise use documented joint sensitivities or past-only coherent forecast residuals. Keep shared weather errors correlated in time and between consumers. Label sensitivities separately from calibrated probability intervals. Local glass and PV parameter uncertainties can vary independently.
-- Store a single versioned resource or content-addressed reference with the confirmed state. Preserve original input snapshots, component lineage, literal replay and existing fallback contracts. Changed solar input invalidates dependent forecasts. A blind position change never invalidates the solar resource or PV potential. Changing panel efficiency never changes heat gain.
-- When the common resource is stale, mismatched or absent, return explicit degraded status. A valid legacy forecast may continue under its own identity. A failed thermal response must not take down PV, or vice versa. Never merge outputs from different issues into joint advice. No silent branch-local sunlight reconstruction.
-
-**Acceptance test.** Instrument a cold household cycle, parallel consumers, retries and a full shade search. Assert one site reconstruction per distinct source segment and solar scenario, identical resource IDs and shared interval values, zero extra provider calls, and zero repeated reconstruction per surface, consumer or schedule. Verify exact replay from originals without network access. Break a reference and prove the affected comparison refuses it. Measure peak memory, archive bytes and elapsed time against the incumbent. Keep historical implementations available to replay old releases.
-
-### Reconstruct the common sunlight
-
-Start at the original native weather and solar records upstream of PV conversion. Follow the active near-term and extended readers. Share their weather, time grid and geometry. Keep panel tilt, module temperature, electrical efficiencies, battery constraints and PV-specific learned gains out of the glass calculation. Preserve numerical equivalence of existing PV outputs if extracting common math.
-
-1. Verify the interval convention, field units and reference plane. For an ending-hour energy in J/m², divide by the interval seconds for mean W/m². Preserve the integral across hour boundaries, changing forecast sources and partial hours. Do not turn an hourly average into twelve independent observations. Document the five-minute allocation, including sunrise and sunset.
-2. Reuse `weather_learning/solar_components.py` and its `reconstruct_hour` wherever compatible. The present SSRD/FDIR path treats FDIR as horizontal beam energy and spreads diffuse energy across daylight seconds. Prefer qualified direct and total components from the same grid and run. Check whether direct is horizontal or normal before deriving diffuse horizontal irradiance (DHI) and direct normal irradiance (DNI). For horizontal beam energy use the integrated solar projection over the valid interval, with low-sun and physical bounds. Avoid dividing by a near-zero instantaneous sine. Verify horizontal closure before terrain correction.
-3. If only qualified global horizontal irradiance (GHI) exists, use the repository’s supported total-only reconstruction or a documented bounded decomposition. Mark the fallback. Compare a simple isotropic sky with an anisotropic model such as Hay–Davies offline. Adopt added complexity only if it helps. Do not apply a second cloud percentage correction to all-sky radiation.
-4. Use `household_solar_horizon.py` to validate the original site, availability and profile and interpolate through north. When the sun is below the relevant skyline, remove direct beam and its contribution to local ground illumination. Retain plausible diffuse sky light. Record whether each source already incorporates terrain, especially a station-calibrated forecast. Do not mask the same effect twice.
-5. If terrain is unavailable, supply a labeled unobstructed sensitivity only where valid. Compare repeatable morning and evening residuals by azimuth using clear periods, station light and uncurtailed PV timing. Separate features common to both sensors from local shading. Require later independent dates before adding an obstruction correction. Preserve the original terrain profile.
-6. At five-minute resolution, split by actual interval boundaries and integrate over elapsed seconds. Distinguish astronomical night, a blocked direct beam, missing data and actual zero radiation. Retain partial coverage explicitly. Keep source timestamps through both Denver daylight-saving transitions.
-
-### Glazing energy calculation
-
-For each aperture, let β be surface tilt, e solar elevation and Δaz the difference between solar and window azimuths. Evaluate the existing incidence function for the direct beam. In the simple isotropic reference calculation use consistent angle units.
-
-```text
-mu            = max(0, sin(e) cos(β) + cos(e) sin(β) cos(Δaz))
-beam_W_m2     = visible_DNI × mu
-sky_W_m2      = DHI × (1 + cos(β)) / 2
-ground_W_m2   = local_GHI × albedo × (1 − cos(β)) / 2
-incident_W    = area_m2 × (beam_W_m2 + sky_W_m2 + ground_W_m2)
-open_gain_W   = area_m2 × [beam_W_m2 × SHGC(acos(mu))
-                           + (sky_W_m2 + ground_W_m2) × SHGC_diffuse]
-interval_kWh  = sum_over_apertures(gain_W) × elapsed_seconds / 3,600,000
+```mermaid
+flowchart TD
+    sources["Existing sensors and OpenHAB"] --> live["Current conditions and alarms"]
+    sources --> snapshot["Frozen input snapshot"]
+    weather["Selected WeatherNext runs"] --> sun["Shared site sunlight"]
+    snapshot --> issue["Issue and scenario inputs"]
+    sun --> issue
+    issue --> power["PV, demand and storage"]
+    issue --> heat["Glazing and thermal response"]
+    power --> publish["Confirmed baseline and comparison references"]
+    heat --> publish
+    publish --> decision["Policy and applicability review"]
+    live --> decision
+    decision --> console["Household console"]
+    publish --> console
+    live --> console
+    console --> review["Delivery and outcome review"]
+    sources --> review
 ```
 
-Set solar gain to zero at astronomical night. Interpolate the direct SHGC from the referenced clear double-pane curve, bounded at grazing incidence. Document any treatment of circumsolar diffuse light. SHGC already includes heat released inward from absorbed sunlight. Avoid a second transmission or absorption multiplier. Model conductive losses separately over the full day and night.
+The baseline can publish before optional comparisons. Each later comparison references that exact baseline and goes through the same confirmation rules. A thermal failure leaves supported electrical products available and vice versa.
 
-Produce four distinct values for **incident sunlight**, **unshaded solar gain**, **gain conditional on a specified shade state**, and **net change in stored heat**. With unknown shade positions, show open potential and clearly identified scenarios. Never silently call potential the actual gain. If thermal capacity is unidentifiable, leave absolute storage unavailable.
+### Make the dependencies testable
 
-### Reference checks
+1. Existing acquisition owners supply facts once. Freeze the available inputs, selected forecast sources and policy as of the decision. Preserve each product's original cutoff. A missing source degrades the dependent product.
+2. A single orchestration path supplies frozen inputs to pure calculations. Pass time, weather, parameters and model versions explicitly. Calculations may depend on contracts and other declared calculations. They may never acquire data, inspect mutable policy, publish, operate equipment or import UI code.
+3. Start by extracting a public weather input contract from the reciprocal thermal/weather imports and a neutral validator shared by publication and confirmation. Add dependency checks covering local imports. Prevent new cycles across these boundaries. Remove each old dependency after an equivalence test. Keep historical producers available for replay.
+4. Select each semantic forecast once. Coalesce work by actual numerical dependencies. Recheck provenance, admission, validity and deadlines even on cache hits. Keep independent verification replay cold. Prove the same result under concurrency, retry and reordered inputs.
+5. Stage exact children, validate references, commit atomically under the existing owner and expose only confirmed generations. An obsolete writer cannot win. A failed optional child yields explicit partial coverage. A corrupt root prevents dependent views from claiming currency. Measurements and alarms continue independently. Restore a previous valid selection only within its original lifetime.
 
-- Uniform 1,000 W/m² normal beam on all open glass for five minutes, no diffuse or reflection, gives 35.8994 kW and 2.9916 kWh thermal. A diffuse-only 100 W/m² already on the glass gives 3.1129 kW. Test additivity across all 26 units and the four groups.
-- Independent clear-sky check for 21 December 2026 in Denver time. Using the repository site coordinates, assumed 1,950 m elevation, pvlib 0.16.2, one-minute apparent positions, Ineichen with Linke turbidity 2.309, Hay–Davies sky, albedo 0.20 and the referenced glass curve gives **about 245 kWh** with an open horizon and **241 kWh** with the repository skyline. For the second calculation keep the same diffuse sky and mask only direct beam and its ground contribution. Peak is roughly 39.5 kW near 11:19 MST. Reproduce this optional diagnostic separately from native production geometry.
-- These are model scenarios. Do not train to them, require a different weather model to match them, or interpret them as the actual December 21 outcome. Test winter and summer solstices, equinoxes, overcast diffuse light, low sun, rear illumination, terrain boundaries, a missing interval, source switching and snow sensitivity.
+For a future domain, require a mapping, units, clocks, quality, owner, validity, fallback and a decision that the new evidence would improve. Test this boundary with a synthetic water example. Rain capture, measured tank level, supply pressure, pump runtime, valve state and well input are distinct facts. A stopped pump cannot prove zero use. An estimated rain harvest cannot prove cistern volume. Missing water data must leave power and thermal forecasts intact. No new water equipment or control path belongs in this release.
+
+## 3. Build one shared WeatherNext solar resource
+
+Use the [site inventory](physical-models.md#2-establish-one-inventory-and-one-source-of-truth) and [solar contract](physical-models.md#3-build-one-shared-weathernext-solar-resource). Freeze the existing WeatherNext near-term and extended runs, availability and UTC interval coverage. Reuse intake on its own cadence. A five-minute household issue need not download new weather.
+
+Promote the existing radiation reconstruction upstream of both receivers. Keep original horizontal and component energy, solar geometry, terrain, direct and diffuse light, source quality, uncertainty and fallback together. Prepare the urgent thermal interval prefix first. Extend the same immutable segments for longer products without changing the confirmed prefix or holding it for slower work. If support ends, end that product.
+
+Use one projection routine for the 165° facing array at 57.4° and the glass at 64.5° from horizontal. Prove one reconstruction per distinct source segment and weather realization, one projection per distinct plane and obstruction profile, and zero extra fetches across heating, PV, all shade schedules, reads and retries. Trace shared identities through the extended path. A new shade position changes admission. It cannot change site sunlight or array generation. An altered bank affects storage dependents alone. Test these as invariants.
 
 ## 4. Improve PV generation, capture and battery forecasts
 
-**Treat this as an equal deliverable.** The repository already reconstructs components, models a tilted array and applies conditional gains. First reproduce that chain, including its selected and fallback modes, using the shared resource. Then test improvements against the actual serving path. Do not replace validated calculations with an untested parallel system.
+Follow the [electrical requirements](physical-models.md#4-improve-pv-generation-capture-and-battery-forecasts). Separate potential DC generation, MPPT input, controller delivery, inverter demand, DC auxiliaries, battery-terminal energy, usable storage and gauge SoC. Account for acceptance, taper, clipping, external charging, uncertain snow, curtailment and meter gaps. A full gauge with positive charging does not establish added capacity. Show unexplained energy as a residual.
 
-### Physical baseline
+Compare ordinary demand, established cloudy-day behavior and documented extra changes. Attribute a movable load only once and carry its rebound. Preserve essential loads. Show the first reserve crossing, minimum and time, unmet demand after the 10% planning cutoff, and next supported recharge opportunity. A bright ending cannot erase an earlier shortfall. Keep the independent measured SoC alarm at or below 12% authoritative. Evaluate Plan ahead (≤40%) and Conserve (<30%) separately from protection settings.
 
-| Property | Starting point to verify on HOME |
-|---|---|
-| Array | 12 Qcells × 350 W = 4.2 kW DC from the original quote. Exact module ID and string layout unverified. |
-| Orientation | Approximately 165° azimuth, **57.4° above horizontal**. The recorded 32.6° used a 90° horizontal reference. |
-| Power path | Schneider MPPT 60-150, DC bus, XW Pro 6848, household AC loads and Discover bank via LYNK II integration |
-| Storage | Four Discover AES 48-48-5120 modules, nominal 400 Ah / 20.48 kWh. Use the actual hardware epoch and available capacity evidence. Exclude retired AGM assumptions. |
-| Model assumptions | Current isotropic sky, Faiman temperature proxy, PVWatts-style DC estimate and empirically selected PV gain. Verify selected releases, topology, units and assumptions. |
+## 5. Forecast comfort and stored heat
 
-1. **Array potential.** Project the shared components onto the panel plane. Preserve unadjusted, selected and fallback estimates. Reproduce the provisional equations below, with G in W/m² on the panel and wind in m/s. Keep the current 1 m/s missing-wind assumption flagged wherever used.
+Use [the thermal balance and reserve tests](physical-models.md#5-learn-thermal-storage-and-heat-loss). Begin with 26 clear double-pane 32 × 88 inch apertures, about 47.24 m² total, no reported overhang and uncertain optical properties. Distinguish solar energy reaching the glass, unshaded potential, conditional admitted heat and energy retained for the night. Keep thermal and electrical kWh labeled separately.
 
-   ```text
-   Tproxy_C = Tout_C + G / (25 + 6.84 × wind)
-   Pdc_kW   = max(0, 4.2 × G/1000 × [1 − 0.004 × (Tproxy_C − 25)] × 0.86)
-   ```
+Preserve the horizontal forcing for exact hallway replay. Refit the response when changing the physical input. Compare a simple air and effective-mass model with the selected forecast, a recent-cycle baseline and persistence. Report the next peak, evening release, morning minimum, likely comfort crossings and uncertainty. Keep absolute heat storage and room-specific claims unavailable when the measurements cannot identify them.
 
-   The temperature coefficient and loss multiplier are provisional. Apply the selected learned PV gain only where the original support rules allow it. Keep it downstream of common sunlight. At a prescribed 25°C module proxy and 1,000 W/m², rated production before the loss multiplier is 4.2 kW and the raw estimate after it is 3.612 kW. The nameplate rating is a reference, not an unconditional clipping threshold.
+## 6. Compare household choices and prepare for shades
 
-2. **Physical challengers.** Compare the common sky model variants, then panel-only incidence losses, wind/temperature response, repeatable array shading and bounded seasonal loss or snow assumptions. Test one change at a time. Avoid applying a new loss already in the lumped factor or fitted gain. Use only mature, qualified, unconstrained labels to fit potential. Keep a separate test for whether a correction really applies to the entire site. A station lux residual or a controller shortfall alone cannot calibrate both surfaces.
+Make the existing scenario evaluator part of the operating path in shadow mode. Hold means continuing the declared ordinary routine, including already scheduled behavior. A comparison has one immutable parent and up to seven alternatives in addition to hold. Each child retains its own valid scenario ID, schedule, assumptions, dependencies and outputs. Check identity within each child and agreement on shared parents across children. Preserve the current baseline reader. Never relax a mismatch check to admit a different scenario.
 
-3. **Accepted energy.** Distinguish available array DC, accepted MPPT input, controller output to the DC bus, battery-terminal flows, net change in nominal storage, AC delivered and estimated unused potential. Begin with the current frozen load profile and nominal storage replay. Test a versioned alternative with controller conversion and power limits, voltage-dependent current limits, battery acceptance, taper near full, inverter efficiency, standing DC overhead and measured external charging when supported. Treat hardware limits as read-only operating constraints. Do not invent limit curves from model names or chemistry. Keep poorly supported losses aggregated or scenario-based.
+- First prove a synthetic fan comparison. One schedule must drive both the electrical and thermal calculations, including any fan demand already present. If the thermal effect is unsupported, expose an electrical sensitivity and withhold the joint recommendation. A missing capability must never become an assumed saving.
+- For a real issue, preserve the baseline when the alternatives are unsupported. Show **hold preferred**, **illustration only**, **advice eligible** and **withheld** as distinct results. Unknown positions make hold uncertain. Require scoped operator policy and verified effects before any actionable advantage can be asserted.
+- Implement the [shade simulator and future commissioning plan](physical-models.md#6-prepare-predictive-shade-automation-now) for all four zones. Compare open, closed, delayed and staged schedules under common skies. Apply privacy, ventilation, manual holds, minimum movement and reserve constraints before comparing comfort and next-morning consequences. Keep trade-offs explicit when the owner has supplied no preference.
+- Preview, request, acknowledgement, movement estimate and independent stopped position are different. Preserve per-zone opt-in and the Bathroom and Bedroom exclusion when `OverrideSwitch` is on or unknown. Re-evaluate after manual movement, override transitions, stale evidence and restarts. No pending action survives to be dispatched. Any later Dooya installation requires separate mapping, attended commissioning, observation, effect qualification and explicit authorization.
 
-4. **Energy balance.** For each interval reconcile controller output plus other DC sources and battery discharge with inverter DC demand, battery charging, DC auxiliaries and an explicit residual. Convert AC through the inverter once. Express all terms at named meter boundaries. Track charge and discharge efficiencies consistently when updating storage. Prevent simultaneous modeled charge and discharge in a single net step. Keep source switching, generator input, meter gaps, clipping, curtailment and unavailable loads distinct. Never use battery deficit to increase predicted sunlight. Do not report an unknown residual as waste.
+## 7. Learn from outcomes and protect existing experiments
 
-5. **Forecast usefulness.** Report remaining daylight potential and capture, anticipated time of first useful generation, peak power and time, overnight SoC minimum and time, next-day recovery, consecutive deficit days, and whether the agreed planning reserve is crossed. Verify the existing policy before using 10% as a planning endpoint. Keep it separate from device cutoffs. Report “not reached within coverage” for unreached recharge thresholds. Confirm the current 24/72-hour storage paths and calculate intermediate 48-hour results only with matching coverage. Separate local-day totals from rolling horizons. Preserve existing load schedules.
+Use the [comparison and scoring protocol](physical-models.md#7-prove-which-changes-help) and [existing comparison policy](../../operations/household-comparison-policy.md). Retain the rule with its evaluation owner before opening holdouts. Define independent episodes, minimum practical improvement, tolerable downside, coverage by regime, resource bounds and stop conditions. Preserve measured failures and withheld forecasts in the denominator. Analyze timing, signed errors, missed reserve or comfort limits and false reassurance alongside average error. A forecast can improve and still be unsuitable for a particular decision.
 
-6. **Meter-aware evaluation.** Evaluate array potential against verified uncurtailed MPPT input on matched boundaries only. Check phase, headroom, clipping, other constraints and coverage. Bulk alone does not prove unconstrained operation. A full battery alone does not prove zero generation. Evaluate accepted energy across all qualified phases against the corresponding input or output meter after conversion. Score demand, battery energy and gauge SoC separately. Report coverage for excluded and uncertain intervals. In retrospective diagnostics substitute measured weather, then measured load, then starting state individually to locate error without leaking outcomes into real-time forecasts.
+Keep original forecasts, later diagnostic substitutions and prospective challengers distinct. Respect sensor and model epochs, delayed observations, as-of feature visibility, training-only transforms and nonoverlapping holdouts. Record whether a decision was delivered, whether a response was observed and whether assumptions changed. A resident conserving energy after advice does not prove what an unchanged day would have produced.
 
-**Paired winter check.** The same one-minute, terrain-adjusted sunlight example as §3 projects about 6.84 kWh/m² onto the panel plane. With a hypothetical constant 2 m/s wind and air at −5°C or +5°C, the equations above give about 25.4 or 24.4 kWh DC potential respectively before any fitted gain, curtailment or storage. These are reproducible sensitivity examples with no claim about observed production.
+**Protect the [fixed forward DC study](../../operations/multiday-outcomes-20261223.md#fixed-forward-check-for-the-dc-adjustment).** Leave the 21.383275373198686 W adjustment, 30 scheduled starts, exclusions, source identities and scoring rule unchanged. The final 72-hour target matures January 25, 2027. Put new experiments in distinct cohorts. Record losses, inconclusive results and next eligible evaluation dates. A failed challenger stays out of production.
 
-**Required contrast.** Replay identical weather with a nearly full bank and a depleted bank. Potential and passive gain stay identical. Capture, spill and recovery may change. Increasing a verified AC load can increase capture even at high SoC. Test a charge-limited midday, a cloudy recovery day, missing wind, unknown charger state, a generator interval, a fully served load and a modeled energy shortfall. Do not train the sunlight model on the resulting demand differences.
+For future LEX use, demonstrate a disposable local example of one forecast and its outcome, including a missing observation, possible explanations, uncertainty and a subsequent correction. Retain original references and distinguish household evidence from later interpretation. An approved export must be asynchronous, bounded, privacy-reduced, attributable, correctable and withdrawable. Defer any real transfer until source approval and Lexmem recovery, withdrawal and independent client checks are met. Memory loss, delay or refusal cannot affect a household issue.
 
-## 5. Learn thermal storage and heat loss
+## 8. Make the console trustworthy under failure
 
-Begin with a **two-state thermal resistance and capacitance model** for hallway air and effective accessible mass. Keep a separate observation equation for the north-wall proxy. Use °C or K internally, capacities in kWh/K, conductances in kW/K, power in kW and elapsed hours. Convert to household °F at presentation. A suitable initial balance is
+Follow the [view requirements](physical-models.md#8-bring-it-into-earthship-ui). Home should prioritize actual warnings, present conditions, the next consequential change and review time. Show a time window and why a suggestion was made or withheld. Put the comparison with hold and alternate assumptions in Earthship, Energy and Shades details. Make it possible to inspect yesterday's forecast against what happened without reading logs.
 
-```text
-Ca dTa/dt = f × Qsolar + Qinternal + Ham (Tm − Ta) + Hao (To − Ta)
-Cm dTm/dt = (1 − f) × Qsolar + Ham (Ta − Tm) + Hmb (Tb − Tm)
-```
+All views must agree on the relevant parent IDs, units, intervals, assumptions and original expiry. Keep the difference between measured, estimated, projected, simulated, stale and unavailable visible. Show shorter supported coverage even when another product extends farther. A weather forecast for ten days cannot establish ten days of heat or power security. Display a missed threshold before a later recovery.
 
-Here Ta, Tm and To are air, mass and outdoor temperatures. Tb is a documented boundary approximation. Start with the supported outdoor coupling or a constrained slow ground boundary. Fit only identifiable terms. Keep capacities positive, conductances nonnegative and solar allocation f between zero and one. Exchange between nodes must cancel in the summed energy balance. Use a stable time integrator and verify closure before observation updates. Account for assimilation corrections separately.
-
-1. Fit night cooling against indoor–outdoor and mass–air differences first. Test wind dependence with held-out nights. Treat air leakage, glass conduction and openings as aggregate loss where observations cannot separate them.
-2. Learn daytime gain allocation and lag using sunny, variable and cloudy intervals. Compare predicted afternoon peaks, evening release, pre-dawn lows and multi-day cool-down. Check for direct sun on sensors. Test internal heat terms only for plausible loads available at issue time.
-3. Compare initialization from direct wall readings with the reconstructed mass state used when serving. Use the same causal state estimator and weather timing in training and forecasting for the new model. Measure the contribution of each change separately. Reinitialize from later observations only when a new forecast is issued.
-4. Try additional slow states for floor, massive walls and deep earth, or a greenhouse air node, one at a time. Admit each only with stable fits and held-out gains. An inferred temperature remains latent. Do not assign a separately learned temperature to each room from one hallway outcome.
-5. Last, compare a bounded residual correction trained on earlier out-of-sample errors. Examine persistent bias by season, solar angle and forecast lead. Keep physics-only output alongside it. Fall back on drift or missing support.
-
-**Identifiability matters.** Similar temperature curves can arise from different assumed glass gain, losses and heat capacities. Test sensitivity to irradiance scale, SHGC, shade assumptions, initial mass, internal gains and exchange rates. Report parameter ranges and correlations. Constrain one scale from documented physical priors when necessary. If equivalent fits imply markedly different storage, report the temperature outlook and time constants first.
-
-### Thermal reserve and autonomy
-
-Use the current household comfort policy. The documented 70–76°F band is a reference to verify, not a new setting. Forecast first time below the lower bound, time above the upper bound, expected °F-hours of discomfort and next morning’s low. Distinguish the weather forecast from a stress case with no additional solar heat. If no crossing occurs, report “at least through [time]” for the supported horizon.
-
-Build experimental thermal reserve from **accessible** heat over a stated horizon. Compare a constrained discharge simulation to the rough capacity-weighted estimate `Σ Ci (Ti − Tmin)`. Exclude deep energy unavailable on that timescale. For a percentage, define the empty and full reference states and use the same assumptions for both. Show excess heat and deficits separately. Keep absolute kWh and thermal SoC experimental or unavailable until stable under sensitivity tests and independently supported. Never combine thermal and electrical kWh in a battery total.
-
-## 6. Prepare predictive shade automation now
-
-Implement the planner as a pure, replayable calculation. It consumes frozen forecasts, a policy snapshot and observed or explicitly hypothetical shade states. It returns an expiring proposal plus alternatives. It has no transport to a motor. Preserve the same interface through commissioning so the model can later inform an authorized execution owner.
-
-### Physical representation and evidence
-
-- Track command request, acknowledgement, reported position, independent observed position, estimated state and preview separately. Record requested and measured percent open, movement, source, event and availability times, device and mapping epochs, freshness, actor if known and confidence. Missing feedback means unknown.
-- Prepare for the planned **Dooya DD7066 P-Box** using the existing catalog, observation/history readers and policy owner. Verify actual hardware and capabilities when installed. Schema-v2 received-report continuity alone proves neither position at a specific time nor an intervention. Keep the observation path operational independently of automation preferences.
-- Model uncovered and covered glass separately. For a verified top-down roller, map travel to exposed area using a documented geometry curve. Distinguish interior and exterior shades, beam and diffuse transmission, reflection, inward release of absorbed heat, and nighttime insulation. An interior shade can still transfer absorbed sunlight inside. Closing it never automatically means zero gain. Avoid learning an independent free coefficient for every motor from a single thermometer.
-- With existing data, calculate open potential and illustrative low/central/high attenuation scenarios. Label hypothetical positions and parameters. Use sensitivity ranges for unsupported partial coverage. Keep the current weather-only hallway projection independent of actions. Its fitted coefficients may already absorb historical shade behavior. Never multiply that prediction by a position percentage.
-- Keep existing production comparisons requiring fresh, independent, stopped, uniform endpoint observations across all 26 shades. Preserve their refusal of mixed or partial effects. Build the experimental per-window model under a different identifier. Promote only the zones, positions, seasons and effects actually supported by later data.
-
-### Planner behavior
-
-At each new eligible forecast or material change, compare **hold**, open, close, delayed movement, staged groups and supported partial settings. Start with the existing review windows. Evaluate a bounded set of zone-level schedules, then refine useful subsets. Avoid exhaustive search over 26 motors. Use the same initial thermal state and weather scenarios for every alternative. Reuse predictions for identical light exposure.
-
-Apply hard constraints first. Respect privacy, manual operation, effective policy, current health, permitted positions, settling time, owner-approved dwell and travel limits. Then minimize overheat and cold degree-hours, excessive overnight cooling, uncertainty, needless motion and reversals through the forecast horizon. Include a terminal reserve term so a short forecast cannot spend tomorrow morning’s heat without consequence. Retain current advice thresholds as the reference. Require material benefit over hold across plausible conditions. When evidence is weak or the best action changes with small input changes, hold or request review.
-
-Return the proposed first action, windows and zone, time, predicted effect versus hold, confidence, discomfort avoided, overnight consequence, rationale, inhibitions, expiry and next review. Future actions are a plan to reconsider. Do not replay them from a queue. Keep ventilation comparisons conditional on existing outdoor, wind, rain, smoke, security and manual checks. Include electrical effects only for separately supported equipment or load changes.
-
-**Demonstrate in simulation** a clear cold morning before a cloudy night, a sunny day with warm mass and overheat risk, a fast cloud change, a summer afternoon, night heat retention, a partially unavailable group and a person moving a shade. In each case explain why admitting, rejecting or postponing heat wins or remains uncertain. Use the same solar resource across all schedules. Holding unknown positions means an uncertain reference, never fabricated state.
-
-### Policy and transition to future operation
-
-1. **Now, simulation and shadow only.** Test all zones using synthetic positions, offline schedules and existing policy fixtures. Record what the planner would have proposed, including hold and refusal. Expose any illustrative scenario as manual-only. Do not generate a real command from a preview, page load, restart, preference save or replay.
-2. **Later, attended commissioning.** After separate authorization, verify exact module, firmware, motor mapping, travel limits, polarity, manual remote behavior, feedback independence, latency, stale detection, failure recovery and any supported stop capability. Observe each zone before enabling experiments. Start a new evidence epoch on mapping or hardware change.
-3. **Observe and learn.** Collect verified pre/post positions, exposure duration, forecast and actual conditions, initial air/mass, outcome lags, concurrent actions and disturbances. Use matched episodes and whole-episode holdouts. Separate daytime attenuation from nighttime insulation. Repeated operator choices on hot days can confound apparent benefit. An unchosen alternative has no measured outcome. Design any future controlled trials for separate owner approval.
-4. **Qualify advice.** Compare shadow decisions with manual outcomes and hold baselines. Validate coverage, both error directions, missed comfort limits and movement frequency. Show uncertainty when benefits cannot be distinguished. Lack of action evidence cannot block the solar, PV or weather-only forecasts.
-5. **Future opt-in pilot.** Only after commissioning, qualification and explicit owner release, propose a reversible one-zone pilot before wider rollout. Use the sole commissioned owner and existing serialized inhibition checks. The forecasting service must never write directly to MQTT, the bridge or OpenHAB motors. This goal stops at readiness and the documented handoff.
-
-**Non-negotiable owner rules.** Preserve each saved zone preference and its separate effective status. New preferences default OFF. Unknown or unreconciled authority cannot admit movement. Bathroom and Bedroom require authoritative `OverrideSwitch` OFF. ON or unknown pauses them at any hour, including when included in a group. Kitchen and Living Room remain governed by their own gates. Never create a replacement night timer.
-
-For future admission, bind the exact issue, recommendation, membership, position evidence, policy generation and owner session. Recheck immediately before any dispatch. Expand groups, remove inhibited members and recompute effects for the remaining subset, retaining actual excluded positions or abstaining when unknown. Invalidate stale plans across ON → OFF → ON, reboot, manual movement, disconnect or changed feedback. No automatic reversal of a manual choice, blind retry or assumed STOP capability. Test these conditions with mocks and confirm zero hardware calls.
-
-## 7. Prove which changes help
-
-Freeze the evaluation policy before opening holdouts. Record the selected incumbent, metrics, minimum practical effect, tolerated regressions, required coverage by regime, resource limits, minimum independent episodes and decision rule in the progress record. Use household comfort and planning consequences to justify thresholds. Compare both the prediction error and the cost of a wrong decision. If support is inadequate, retain the incumbent and publish the reason. Keep separate qualification decisions for the common sunlight model, each physical response, temperature forecasts, storage, advice and control.
-
-### Compare like with like
-
-| Test | Required comparison |
-|---|---|
-| Original replay | Reproduce the original authenticated issue with its original runtime, input receipts and geometry before substituting any values. Preserve classifiers and fallbacks. |
-| Shared sunlight | Compare native component reconstruction, total-only baseline and any proposed correction. Check pre-mask energy closure, terrain differences, sunrise timing, uncertainty and the effect on **both** receivers. |
-| PV and electrical | Compare selected production, raw component estimate, total-only baseline, suitable persistence and each new physical variant. Evaluate the same meter boundary and time span. Repeat capture with the same demand assumption before changing load or storage. |
-| Thermal | Compare persistence, stored recent-cycle prediction, selected horizontal model, separately refitted incidence proxy, physical gain with the same response structure, two-state thermal balance, added mass states and residual correction. |
-| Shade planning | Compare hold and feasible alternatives under identical forecasts. Separate model-implied benefits from observed consequences. Preserve comparison coverage, action and control status independently. |
-
-Use chronological rolling origins with a training cutoff before each holdout. Fit corrections and scalers inside each fold. Respect current minimum training coverage, sensor and mapping epochs. Use whole days and weather episodes for uncertainty estimates. Separate consecutive cloudy spells from independent events. Report sample counts, excluded reasons and coverage against **all** mature targets as well as paired cases. Report worst signed errors and episode-level intervals on skill differences. Keep clear, variable, overcast, recovery, cold, high-SoC, terrain-edge, snow-uncertain and seasonal results visible. Winter success alone cannot establish summer skill.
-
-Separate three evidence tracks. **Retrospective diagnostics** may substitute later observed inputs one at a time. **Historical issue-time replay** uses only the weather and sensor knowledge available at that issue, with later model designs explicitly labeled. **Prospective shadow** freezes a new prediction before its outcome and scores it later. An owner measurement recorded today can support a reconstructed scenario for last week but cannot be presented as an original forecast. Never use the newest weather run, repaired future readings or later decisions to enhance an earlier as-issued score.
-
-Revisit 20, 22 and 23 December 2026 where original evidence survives. Explain whether the 22 December high overestimate and 23 December early peak arose from cloud timing, exposure, storage, initialization or unresolved disturbances. Retain uncertainty. Respect the 21 December receiver transition and 24 December incomplete high. Keep the original December peak experiment distinct from the synthetic clear solstice check.
-
-### Scorecard
-
-- **Sunlight.** Interval energy residuals, fraction of native vs fallback reconstruction, terrain timing errors, light-proxy agreement and daylight variation. Treat station and qualified PV signals as diagnostics with different exposure. Agreement with an uncalibrated proxy cannot prove absolute irradiance.
-- **Thermal.** Score hallway air and wall separately at 1, 3, 6, 12, 24, 48 and 72 hours where supported. Include MAE, RMSE, signed bias, daily high/low error, peak timing, overnight cooling, next-morning low, missed comfort crossings and degree-hours. Use matched time grids and bounded results for incomplete peaks.
-- **Electrical.** Score power in W, interval and daily energy in kWh, SoC error in percentage points, trough and recovery timing, reserve misses, multi-day deficits, phase-specific errors and unexplained bus energy. Show both over- and underprediction. A false forecast of sufficient energy deserves separate attention.
-- **Decisions.** Report available versus withheld proposals, reason, expected change versus hold, comfort and reserve risks, motion count, reversals, manual interruptions and privacy violations. Any forbidden automatic admission in tests blocks release. Evaluate actual effects only with appropriate evidence.
-- **Uncertainty.** Report coverage and width of prediction intervals by lead when learned from prior outcomes. Until calibrated, show scenario ranges. Record missing conditions explicitly. Prefer simpler models when performance is indistinguishable.
-
-Preserve the native hallway contract of up to 24 hours and native scoring leads 1/6/12/24. Add separate scoring support for 3 hours and a versioned extended thermal rollout for 48/72 hours only with the same issue’s verified weather and geometry. Never pad weather, stitch in later issues, or reset a long rollout from measured future states. Allow PV to use its supported longer horizon independently.
-
-## 8. Bring it into Earthship UI
-
-Add a compact shared solar outlook to the existing Earthship and Energy views. Keep the wall console readable at 1340×800 and 1280×720. Put detailed time series, parameter provenance, coverage gaps and diagnostic comparisons behind a detail view. Use the existing Svelte, ECharts and same-origin presentation path. The browser renders issued results and does not recompute the physics.
-
-| View | Questions it answers |
-|---|---|
-| Shared sunlight | When will direct sunshine reach and leave the site? Which weather run, terrain estimate, cloud scenario and confidence apply? |
-| Earthship | How much potential heat remains today? What is the conditional gain, peak hallway temperature, evening release, morning low and time to discomfort? |
-| Energy | What could the array produce? What can the controller deliver? How much is projected to go unused? What is the overnight low, next recharge opportunity and reserve risk? |
-| Shades | What happens if we hold, close a group now or wait? Show the chosen windows, forecast change, review time, privacy exclusions, manual-only status and observed versus hypothetical positions. |
-| Diagnostics | Where did yesterday’s forecast miss? Break down shared weather error, plane-specific effects, building response, load, storage constraints and unresolved error without assigning unsupported causes. |
-
-Expose a compatible versioned extension or companion projection. Include the parent issue, resource and scenario IDs, source and validity times, model and configuration identities, actual coverage, units, dependencies, quality reasons, uncertainty and `automatic_actuation=false`. Show “unavailable” instead of numerical zero when a value is unknown. Distinguish measured, estimated, projected, simulated and stale. Align curves on the same issue and time axis, with thermal and electrical units clearly labeled. Keep existing preference controls on Controls and preview on Shades. Do not add a competing scheduler.
+Test loss of weather, storage, thermal inputs, publication, presentation and connectivity separately. While telemetry is available, measured information and alarms survive forecasting failures. On loss of telemetry itself, show age and unknowns. No read, reconnect, replay or page load may send control traffic. Reproduce the [Home layout finding](../../audits/2026-12-30-shared-state-review.md#verification-in-an-isolated-checkout) on supported fonts and browsers before adding display density.
 
 ## 9. Execution order and proof of completion
 
-Use these stages to track the shared forecast and both response models. Run independent comparisons as resources permit. Continue the remaining work even if one candidate loses.
+Treat each step as a releasable, reversible change with a runnable check. Work in dependency order. Continue independent tests and implementation while seasonal outcomes mature. A later step cannot claim a gate whose evidence is missing.
 
-| Stage | Deliverable | Observable exit condition |
+| Step | Work | Exit evidence |
 |---|---|---|
-| 0 • Baseline | Runtime and sensor inventory, data-flow map, comparison policy and replay command | One original issue reproduces, or the exact missing evidence is reported and a valid alternative is used. |
-| 1 • Shared sunlight | Common resource, interval conservation tests, surface projection and original compatibility adapters | One reconstruction serves both surfaces. Existing PV outputs replay unchanged under equivalent assumptions. |
-| 2 • Dual forecast | Hourly winter comparison, five-minute energy accounting, raw and selected PV, physical unshaded heat | A sunny and a cloudy or constrained case are explainable from the same issue inputs. Gaps and estimates are visible. |
-| 3 • Response | PV acceptance and battery challenger, thermal balance and state estimator | Paired scorecards separate weather, conversion, storage, demand and thermal response errors. Unsupported quantities stay conditional. |
-| 4 • Decision | Shade registry, conditional simulator, bounded planner and mock policy tests | All four zones, holds, invalidations, unknowns and group exclusions pass. No live command path. |
-| 5 • Delivery | Integrated views, bounded shadow run, release and rollback instructions | Tests and browser checks pass, failure isolation works and installed status is reported honestly. |
-| 6 • Qualification | Prospective comparison, operating notes, commissioning handoff | Each product has a supported release decision or documented evidence gap with the next eligible evaluation. Physical automation remains a separate future release. |
+| 0 · Confirm the baseline | Refresh S00–S09 and S19–S22 ownership and status. Resolve the [analytics version discrepancy](../../audits/2026-12-30-shared-state-review.md#a-specific-mismatch-to-resolve-with-solar_pv). Reproduce one confirmed winter issue, then the December 22–23 miss and a contrasting clear or charge-limited case. | Offline replay command, original IDs, input gaps, active reader map, budgets, baseline timing and rollback target. Distinguish candidate and operational origins. G0 and source-specific G1. |
+| 1 · Follow one decision end to end | Wire a shadow comparison through the actual worker, retained originals, server presentation and existing view to outcome review. Use a synthetic coupled rival and a real unsupported-action case. | Replay shows the baseline, valid child or explicit refusal, matching view and later outcome. A newer observation invalidates advice without modifying the issue. Simulate forecast loss. No commands or new sensors. |
+| 2 · Share the physics | Isolate dependencies, extract the solar resource, preserve existing forecasts and integrate both receiving surfaces. | Count actual calculations, prove interval conservation and unchanged incumbent replay. Compare bounded elapsed time, memory, I/O and delivery coverage. G2. |
+| 3 · Prove read-only delivery | Extend existing readers first. Test the previous and proposed producers, scorer, historical archive, projections and rollback together. | Both viewport sizes, original and partial states, interrupted publication and compatibility pass. Verify natural confirmation, downstream score and screen independently after approved installation. G3. |
+| 4 · Improve the responses | Evaluate PV, demand, storage and thermal candidates separately, then jointly. Run the shade simulator and conditional ventilation and load examples. | Per-product decisions against frozen references, including negative slices, independent leads, support gaps and unchanged selection where necessary. G4 and separately G6. |
+| 5 · Qualify human advice | Recheck policy, constraints, measured evidence, uncertainty and review time for every supported comparison. | Integrated stories A–J, conflicts, expiry, overrides and member exclusions pass. Hold, withholding and supported advice are distinguishable. Only qualified proposals advance through G5. |
+| 6 · Close the transition | Reconcile S00–S22, Q01–Q34, H01–H06 and G0–G7. Resolve current consumers and duplicate paths, keep replay and document deferred evidence. | Ten private handoff artifacts, redacted review, resource comparison, one-owner reversal and release decision for each product. Explicitly report open gates. G7 requires migration evidence. |
 
-At each checkpoint update the progress record with revision, tested commands, resource use, evidence location, coverage, result, open questions and next work. Summarize for the household in plain language. Provide a runnable read-only replay command and a sample sanitized report, including comparisons that did not improve accuracy.
+### First review for the household
 
-Run focused numerical, replay, provenance, integration and model-selection tests in the project’s supported environment. Include malformed and stale data, mismatched releases, clock and epoch changes, incomplete archive support, prolonged clouds, shared-cache invalidation, resource refusal and interrupted publication. Run `npm run test:unit`, `npm run build`, `npm run test:e2e` and `npm run test:geometry` for affected UI work. Report skipped checks explicitly. Use isolated browser fixtures for simulated devices. Verify that ordinary forecasts and user controls still work with the candidate disabled.
+For the difficult and contrasting days, present one hourly table per case with original issue times, horizontal radiation, sunlight on each surface, unshaded heat potential, available PV, modeled capture, controller measurements, demand, battery trajectory and observed and forecast hallway temperature. Include totals, coverage and uncertainty. Start with what the originals support. Add new calculations as labeled reconstructions in step 2. Never splice different origins into an apparent single issued forecast. If exact receipts are unavailable, document the loss and use the nearest qualifying pair for a separate reproducible example.
 
-Keep previous deployments, model artifacts, configuration and reader/writer pair available. Rehearse rollback by disabling the new projection and restoring the prior coherent release and model selection, then verifying original replay and normal publication. If authorized to deploy, verify a naturally scheduled issue, storage, score maturation, OpenHAB projection and the actual browser separately. If deployment or seasonal evidence is pending, deliver the tested source, replay results and exact remaining handoff without claiming live qualification.
+Explain when the forecast first diverged, which assumptions could account for the difference, what remains unresolved and whether a household decision would have changed. Test substitutions one at a time. Keep both days out of final qualification if they inform the model design.
 
-## 10. Starting points in the repositories
+### Operating and retirement requirements
 
-Paths are relative to the current `earthship-ui` checkout unless indicated. Reconcile any newer code before implementation.
+- Run focused domain, replay and acceptance checks, the affected Python and Node suites, `npm run test:unit`, `npm run build`, `npm run test:e2e` and `npm run test:geometry`. Report failures and exclusions. Use only provisioned isolated stacks for sensor integration.
+- Measure capture, wait, compute, archive, commit, confirmation, delivery and scoring separately. Track valid seconds and longest gap per product, stale or mismatched reads, projected retention runway, peak memory, CPU, I/O and pending work. Respect existing training opt-in, deadlines, concurrency, memory pressure, free space and admission checks. Shed optional work first. Never raise limits or purge originals to get a pass.
+- Compare equivalent workloads. Require no extra provider requests, duplicate calculations, new permanent service, unbounded artifacts or loss of required coverage. Stage compatible readers before producers. Verify naturally scheduled work, delayed scoring and confirmed readback across OpenHAB and the browser. Rehearse reverting one coherent release and model selection without a second writer or refreshed timestamps.
+- For each legacy consumer identify actual callers, replacement, fallback, observation period and a reversible retirement test. Preserve a bounded adapter when a caller remains unresolved. Keep historical receipt readers. Record implementation, tests, installation, publication, natural outcomes, qualification and authority separately at every step.
 
-- **Weather and integration** — `openhab/scripts/household/{weather_originals,weather_view,forecast_compute,common_thermal_weather,thermal_inputs,thermal_model,state_cycle}.py`, `openhab/scripts/astro_geometry.py`, `openhab/scripts/weather_learning/{native_solar_forecast,solar_components,irradiance_learning}.py`. Preserve the legacy horizontal-mean contract for original hallway replay.
-- **Physical PV** — `openhab/household-solar-horizon.json`, `openhab/household-pv-system.json`, `openhab/scripts/{household_solar_horizon,household_pv_model,household_pv_components,household_profiled_storage,household_ac_load_model,household_component_energy}.py`, `openhab/scripts/weather_learning/{production_pv,production_pv_runtime}.py` and `openhab/scripts/household/{independent_extended_pv,extended_pv,extended_pv_backbone}.py`.
-- **Thermal fit and replay** — `openhab/scripts/{hallway_curves,native_hallway_training,native_thermal_score}.py`, `scripts/{hallway_alignment,hallway_forcing_alignment,hallway_weather_replay,review_forecast_weather,review_station_pv,review_pv_delivery}.py` and `docs/operations/{hallway-curve-comparison,hallway-origin-comparison,forecast-weather-comparison}.md`.
-- **Action and policy** — `openhab/scripts/household/{action_history,thermal_action_dataset,thermal_action_evaluation}.py`, `openhab/scripts/household/advice/{anticipatory,shade_state,thermal_evaluation}.py`, `src/lib/shades/{catalog,policyModel,executionOwner}.js`. Read `docs/operations/{thermal-action-evidence-20261220,shade-recommendation-permissions,dd7066-predeployment-audit,dd7066-v2-observation-history,proactive-passive-solar-advice}.md`.
-- **Physical references** — [ASHRAE 140 addendum b, Table 7-53](https://www.ashrae.org/File%20Library/Technical%20Resources/Standards%20and%20Guidelines/Standards%20Addenda/140_2007_b.pdf#page=93) for the reference glazing curve, [pvlib clear sky](https://pvlib-python.readthedocs.io/en/stable/reference/generated/pvlib.clearsky.ineichen.html) and [surface irradiance](https://pvlib-python.readthedocs.io/en/stable/reference/generated/pvlib.irradiance.get_total_irradiance.html) for independent calculations. These are references for verification, not mandatory new production dependencies.
-
-**Completion standard.** From a single confirmed WeatherNext issue, HOME can explain the sunlight available, the heat and electricity it could yield, the constraints on useful storage, the uncertainty in tomorrow’s comfort and battery reserve, and what the proposed shade strategy would change. The record must make it possible to revisit those predictions after the weather arrives and learn from the differences.
+**Completion means a resident can trace one practical choice from what the house knew, through its comparison with leaving things alone, to what happened afterward.** The answer stays useful when data are missing. Earlier forecasts remain reproducible, new observations can change the decision, and neither simulation nor improved accuracy grants control.

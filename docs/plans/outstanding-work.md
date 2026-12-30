@@ -1,9 +1,9 @@
 # Outstanding work and evidence review
 
 Use this guide to resume prior work without repeating a deployment or dropping
-an unresolved requirement. For new work on sunlight, PV and heating, follow the
+an unresolved requirement. For shared state and household decisions, follow the
 [HOME prompt](earthship-solar/HOME-Earthship-Solar-Agent-Prompt.txt) and the
-[shared solar master goal](earthship-solar/Earthship-Solar-Thermal-PV-and-Shades-Master-Goal.md).
+[Earthship master goal](earthship-solar/Earthship-Solar-Thermal-PV-and-Shades-Master-Goal.md).
 The [engineering records](../operations/records/README.md) contain the original
 designs, acceptance criteria, checklists and supporting evidence.
 
@@ -16,7 +16,7 @@ distinct defects or permission to reapply old releases.
 
 | Workstream | Unchecked at migration | First review |
 |---|---:|---|
-| [Shared household state](../operations/records/shared-household-state/checklist.md#revision-4-acceptance-gates) | 242 | Map the S00–S22 gates to the latest consumer, replay and outcome evidence. |
+| [Shared household state](../operations/records/shared-household-state/checklist.md#revision-4-acceptance-gates) | 242 | Use the [S00–S22 register](earthship-solar/shared-state-acceptance.md) to check remaining gaps against HOME. |
 | [Related design notes](#additional-design-checklists) | 8 | Resolve the five source documents alongside the shared-state checklist. |
 | [Post-upgrade storage work](../operations/records/complete-post-upgrade-repairs/checklist.md#scoped-shared-archive-capacity-recovery-november-14) | 8 | Check the two separate archive policies against later receipts. |
 | [Audit item F03](../operations/records/fix-project-audit-findings-20261031/checklist.md) | 1 | Verify the maximum legacy backlog under its original limits. |

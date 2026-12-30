@@ -1,6 +1,18 @@
 # Current decision coverage
 
-Authoritative implementation contract: [2026-10-22 decision support](../superpowers/plans/2026-10-22-decision-support.md). Decisions and recommendations are the product objective; forecasts support them. Previous audit repairs remain preserved. Greywater, feeder and nightly override/device-policy actions are outside advice/ML optimization; independent operation and measured demand remain unchanged.
+## December 30, 2026
+
+The [master goal](../plans/earthship-solar/Earthship-Solar-Thermal-PV-and-Shades-Master-Goal.md) defines current work. The [engineering review](../audits/2026-12-30-shared-state-review.md) distinguishes published forecasts from supported decisions. Track each remaining check in the [shared-state register](../plans/earthship-solar/shared-state-acceptance.md).
+
+| Household choice | Evidence available | Limit today |
+|---|---|---|
+| Count on recharge or conserve | Confirmed PV and storage views, outcome comparisons and measured alarm priority | Low-reserve crossings need independent examples. A projected recovery cannot cancel the measured alarm. |
+| Admit heat or prepare for overheating | Issued hallway curve, weather and peak error history | Compare conditional gain with hold. Room-level response and physical shade effects remain unqualified. |
+| Ventilate or move a flexible load | Existing guidance, policy checks and tested scenario calculations | Verify the actual schedule, constraints and both effects through the operating worker before offering coordinated advice. |
+
+Keep greywater, feeder, nightly override and device scheduling with their existing owners. Use the shared household-advice presentation for current evidence. Preserve the [original design](../superpowers/plans/2026-10-22-decision-support.md) and installation history below for earlier releases.
+
+## October 2026 implementation record
 
 | Decision served | User outcome | Required evidence | Source readiness / exact gap | Acceptance |
 |---|---|---|---|---|

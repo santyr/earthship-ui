@@ -177,11 +177,18 @@ decisions, acceptance criteria, checklists and verification results.
 
 ## Current household ML and PV work
 
-For the shared WeatherNext solar forecast, start with the
+The [December architecture review](docs/audits/2026-12-30-shared-state-review.md)
+examines what the household can rely on today and where forecasts missed.
+The [acceptance register](docs/plans/earthship-solar/shared-state-acceptance.md)
+maps the 23 shared-state tasks to working evidence and the next checks.
+
+Start implementation with the
 [HOME agent prompt](docs/plans/earthship-solar/HOME-Earthship-Solar-Agent-Prompt.txt)
 and the [master goal](docs/plans/earthship-solar/Earthship-Solar-Thermal-PV-and-Shades-Master-Goal.md).
-The plan covers PV production, passive heating and future shade control.
-The plan does not authorize equipment movement.
+The first milestone traces a household choice from a confirmed forecast through
+a read-only comparison to the observed outcome. The same WeatherNext sunlight
+then drives PV and passive heat forecasts. Shade planning stays in simulation.
+Equipment operation remains with the existing owners.
 
 The [household program tracker](docs/operations/household-program-progress.json)
 records the architectural scope and October 16 checkpoint. The newer

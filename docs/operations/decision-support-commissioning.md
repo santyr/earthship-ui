@@ -1,6 +1,6 @@
 # Decision support: installation and incoming shade observations
 
-The [implementation contract](../superpowers/plans/2026-10-22-decision-support.md) is authoritative. The [decision coverage](decision-use-cases.md) records current acceptance. Advice is human-only; feedback and observations never operate equipment. Greywater, feeder and nightly override/device-policy scheduling retain their existing independent OpenHAB behavior and are excluded from advice and ML optimization. WeatherNext remains the external weather provider. No Snap, new inference API, external messaging, or billing path is introduced.
+Use the [master goal](../plans/earthship-solar/Earthship-Solar-Thermal-PV-and-Shades-Master-Goal.md) and [decision coverage](decision-use-cases.md) for current priorities and evidence. This runbook records the [October implementation contract](../superpowers/plans/2026-10-22-decision-support.md) and its specific release. Verify current owners and hardware on HOME before using the procedures. Advice is human-only. Feedback and observations never operate equipment. Greywater, feeder and nightly override/device-policy scheduling retain their existing independent OpenHAB behavior and are excluded from advice and ML optimization. WeatherNext remains the external weather provider. No Snap, new inference API, external messaging, or billing path is introduced.
 
 ## Source and installation boundary
 

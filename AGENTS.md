@@ -1,10 +1,11 @@
 # Project workflow
 
 Use the current task and its repository documentation to plan and track work.
-For shared solar forecasting, start with the
+For shared state, forecasting and household decisions, start with the
 [HOME agent prompt](docs/plans/earthship-solar/HOME-Earthship-Solar-Agent-Prompt.txt)
 and follow the [master goal](docs/plans/earthship-solar/Earthship-Solar-Thermal-PV-and-Shades-Master-Goal.md).
-For prior work, check the [outstanding work guide](docs/plans/outstanding-work.md)
+Use the [acceptance register](docs/plans/earthship-solar/shared-state-acceptance.md)
+to reconcile revision 4 with current evidence. For prior work, check the [outstanding work guide](docs/plans/outstanding-work.md)
 and [engineering records](docs/operations/records/README.md). Reconcile older
 checklists against later evidence before acting. Record progress in the
 relevant project documentation.
