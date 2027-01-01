@@ -14,6 +14,7 @@ from .state_archive_catalog import signature,MAX_FILE,MAX_CATALOG_OBJECTS
 from .state_archive_scan import _sources,_snapshot
 from .state_archive_snapshot import _read_copy
 from .state_original_parent_custody import OriginalParentCustody,SCHEMA as PROOF,SCHEMAS
+from .forecast_originals import rebind_proven_bundle_id
 from .weather_blob_storage import _unpack
 
 INDEX='earthship-preparation-parent-custody-index/v1'
@@ -44,26 +45,6 @@ def _payload(context,name):
     if isinstance(value.get('schema'),str) and value['schema'] in SCHEMAS|THERMAL and canonical(value)!=payload:
         raise ValueError('canonical original derived result required')
     return value
-
-
-def _bundle_id(value,inputs):
-    # Rebind the existing wire composition, without repeating heavy original
-    # thermal/query validation or running a numerical forecast in the verifier.
-    from .energy_source_snapshot import bind_independent_energy_snapshot
-    from .energy_configuration import PreparedEnergyConfiguration
-    from .state_cycle import bundle_from_independent_energy
-    from .forecast_originals import STATUS,original_pin
-    from .forecast_contracts import seal_bundle
-    source=inputs['handoff']['sources']
-    private=bind_independent_energy_snapshot(source_receipt=source['power_receipt'],
-        energy_configuration=PreparedEnergyConfiguration(canonical(source['energy_configuration'])),issue=source['issue'],
-        created_at=value['energy_snapshot']['created_at'],code_revision=inputs['input_snapshot']['code_revision'])
-    if private.to_dict()!=value['energy_snapshot']:raise ValueError('original energy interpretation differs during result rebinding')
-    bundle=bundle_from_independent_energy(snapshot=inputs['input_snapshot'],energy_snapshot=private,energy=value['energy'],
-        available_at=value['prepared_at'],weather_view=value['weather'],thermal=value.get('thermal'),thermal_status=value.get('thermal_status'),
-        extended_pv=value.get('extended_pv'),extended_pv_status=value.get('extended_pv_status'),projection_contract=value.get('projection_contract'))
-    bundle.pop('bundle_id');bundle['selection_id']=original_pin(value);bundle['component_status'][STATUS]=dict(available=True,reason=None)
-    return seal_bundle(bundle)['bundle_id']
 
 
 def _worker(index,path,pin,guard):
@@ -169,7 +150,7 @@ def assemble_parent_custody(catalog,*,index,batches,worker_manifest_path,worker_
             clock(inputs['captured_at']);clock(value['prepared_at'])
             expected[row['id']]=dict(path=name,payload_schema=schema,payload_bytes_sha256=Path(name).stem,
                 preparation_id=value['preparation_id'],prepared_at=value['prepared_at'],original_input_captured_at=inputs['captured_at'],
-                original_bytes_sha256=row['bytes_sha256'],bundle_id=_bundle_id(value,inputs),
+                original_bytes_sha256=row['bytes_sha256'],bundle_id=rebind_proven_bundle_id(value,inputs),
                 thermal_pin=None if value.get('thermal') is None else (value['thermal'].get('handoff') or {}).get('blob_sha256'))
         elif schema in THERMAL:
             clock(value['computed_at']);thermal[row['id']]=dict(object_id=row['id'],original_bytes_sha256=row['bytes_sha256'],

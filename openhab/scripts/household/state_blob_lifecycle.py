@@ -6,6 +6,7 @@ from .codec import canonical,loads,identity
 from .state_fields import clock
 from .state_storage import read_private_file
 from .state_archive_catalog import signature,MAX_FILE
+from .preparation_contract import LEGACY, THERMAL, EXTENDED, FORCING, SUNLIGHT
 from .weather_blob_storage import _unpack
 from .state_outcome_checkpoint import CHECKPOINT, LEGACY_CHECKPOINT, PAGE, validate_checkpoint, validate_page
 
@@ -21,7 +22,9 @@ ANCHORS={**{'earthship-frozen-forecast-intake/v'+str(v):'captured_at' for v in (
          **{'earthship-frozen-cycle-weather-inputs/v'+str(v):'captured_at' for v in (1,2)},
          **{'earthship-forecast-opportunity/v'+str(v):'recorded_at' for v in (1,2)},
          **OBSERVATION_ANCHORS,**OUTCOME_ANCHORS}
-DERIVED_ANCHORS={**{'earthship-independent-forecast-preparation/v'+str(v):'prepared_at' for v in (1,2,3,4)},
+# Explicit v3 policies also require complete derived custody. A new
+# preparation format must opt in to this clock independently of decoding.
+DERIVED_ANCHORS={**dict.fromkeys((LEGACY, THERMAL, EXTENDED, FORCING, SUNLIGHT), 'prepared_at'),
                  **{'earthship-thermal-result-original/v'+str(v):'computed_at' for v in (1,2)}}
 
 

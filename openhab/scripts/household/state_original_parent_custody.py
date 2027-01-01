@@ -12,9 +12,10 @@ from .state_storage import read_private_file,require_private_directory,MAX_ARCHI
 from .state_archive_catalog import snapshot_catalog,catalog_rows,revalidate,signature,MAX_FILE
 from .state_archive_scan import _index,_sources,PARSER_ROOT
 from .state_archive_snapshot import _read_copy,_read_manifest,_document
+from .preparation_contract import VERSIONS
 from .weather_blob_storage import _unpack
 
-SCHEMAS={f'earthship-independent-forecast-preparation/v{v}' for v in (1,2,3,4)}
+SCHEMAS = frozenset(VERSIONS)
 SCHEMA='earthship-preparation-parent-custody/v1'
 
 

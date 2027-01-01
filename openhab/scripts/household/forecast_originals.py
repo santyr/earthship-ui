@@ -30,9 +30,6 @@ def validate_original(value,frozen,*,store=None,thermal_inputs=None,weather_inpu
 def _validate_original(value,frozen,*,store=None,thermal_inputs=None,weather_inputs=None):
     from .source_handoff import FrozenForecastIntake
     from .weather_originals import _validate_input_retention
-    from .energy_source_snapshot import bind_independent_energy_snapshot
-    from .energy_configuration import PreparedEnergyConfiguration
-    from .state_cycle import bundle_from_independent_energy
     fields = contract.fields_for(value)
     if (set(value)!=fields or
             value['automatic_actuation'] is not False or len(canonical(value))>MAX_BYTES or
@@ -62,10 +59,7 @@ def _validate_original(value,frozen,*,store=None,thermal_inputs=None,weather_inp
             not clock(data['captured_at'])<=clock(q['qualified_at'])<=clock(value['prepared_at'])):
         raise ValueError('original source qualification differs')
     private=value['energy_snapshot']
-    snapshot=bind_independent_energy_snapshot(source_receipt=source['power_receipt'],
-        energy_configuration=PreparedEnergyConfiguration(canonical(source['energy_configuration'])),
-        issue=source['issue'],created_at=private['created_at'],code_revision=data['input_snapshot']['code_revision'])
-    if snapshot.to_dict()!=private:raise ValueError('original independent energy interpretation differs')
+    snapshot = _restore_energy(value, data)
     energy=value['energy'];selection=data['component_selection'];load=source['ac_load_source']
     if selection is not None and selection['runtime_manifest']!=runtime:raise ValueError('captured component and coordinator runtimes differ')
     model_selection=identity(dict(profile=loads(selection['profile_raw']),calibration=loads(selection['model_raw'])) if selection is not None else
@@ -120,11 +114,49 @@ def _validate_original(value,frozen,*,store=None,thermal_inputs=None,weather_inp
                 weather_inputs=read_weather_inputs(store,data['weather_retention'])
             validate_extension(extension,frozen=frozen,weather=weather_inputs,energy=energy,store=store,weather_evidence_id=value['weather_evidence_id'])
             if clock(extension['output']['computed_at'])>clock(value['prepared_at']):raise ValueError('independent extension completed after root preparation')
-    bundle=bundle_from_independent_energy(snapshot=data['input_snapshot'],energy_snapshot=snapshot,energy=energy,
-        available_at=value['prepared_at'],weather_view=weather,thermal=thermal,thermal_status=thermal_status,
-        extended_pv=extension,extended_pv_status=extension_status,projection_contract=value.get('projection_contract'), sunlight=value.get('sunlight'),
-        expect_sunlight='sunlight' in fields)
-    return bundle
+    return _project(value, data, snapshot)
+
+
+def _restore_energy(value, data):
+    from .energy_source_snapshot import bind_independent_energy_snapshot
+    from .energy_configuration import PreparedEnergyConfiguration
+
+    source = data['handoff']['sources']
+    snapshot = bind_independent_energy_snapshot(
+        source_receipt=source['power_receipt'],
+        energy_configuration=PreparedEnergyConfiguration(canonical(source['energy_configuration'])),
+        issue=source['issue'], created_at=value['energy_snapshot']['created_at'],
+        code_revision=data['input_snapshot']['code_revision'])
+    if snapshot.to_dict() != value['energy_snapshot']:
+        raise ValueError('original independent energy interpretation differs')
+    return snapshot
+
+
+def _project(value, data, snapshot):
+    """Use the same versioned fields for the original reader and later proof verification."""
+    from .state_cycle import bundle_from_independent_energy
+
+    return bundle_from_independent_energy(
+        snapshot=data['input_snapshot'], energy_snapshot=snapshot, energy=value['energy'],
+        available_at=value['prepared_at'], weather_view=value['weather'],
+        thermal=value.get('thermal'), thermal_status=value.get('thermal_status'),
+        extended_pv=value.get('extended_pv'), extended_pv_status=value.get('extended_pv_status'),
+        projection_contract=value.get('projection_contract'),
+        sunlight=value.get('sunlight'), expect_sunlight='sunlight' in value)
+
+
+def rebind_proven_bundle_id(value, inputs):
+    """Recheck a worker proof against its retained preparation and intake bytes.
+
+    This returns only the identity for comparison. It assumes separate original
+    custody checks and grants no publication, selection or lifetime.
+    """
+    if (not contract.identifies_preparation(value) or value['automatic_actuation'] is not False
+            or value['inputs_id'] != inputs['inputs_id']
+            or value['preparation_id'] != identity({k: v for k, v in value.items() if k != 'preparation_id'})):
+        raise ValueError('identified forecast preparation and original input required')
+    bundle = _project(value, inputs, _restore_energy(value, inputs))
+    return _identified_draft(value, bundle)['bundle_id']
 
 
 def _identified_draft(value,bundle):
