@@ -76,7 +76,7 @@ def schedules(glass, frame, limits):
                 yield target, ((0,keys),)
 
 
-def profile(glass, held, target, groups):
+def profile(glass, held, target, groups, *, layout):
     """Changes are assumed instantaneous for the hypothetical exposure only.
 
     At the end of the two-hour contrast restore the reference in the math.
@@ -90,8 +90,9 @@ def profile(glass, held, target, groups):
             if start <= h < start+2:
                 positions.update(dict.fromkeys(ids,target))
         shapes[h] = tuple(positions[x.shade_id] for x in glass.apertures)
-    return tuple(shapes.values()), dict(windows=len(keys), moves=2*len(keys), direction_changes=len(keys),
-                                        travel_pct_points=2*fsum(abs(held[k]-target) for k in keys))
+    units = layout.units(keys)
+    return tuple(shapes.values()), dict(windows=len(keys), moves=2*len(units), direction_changes=len(units),
+                                        travel_pct_points=2*fsum(abs(held[k]-target) for k in units))
 
 
 def response(sky, plane, plant, initial, low, high, guard):
@@ -195,11 +196,14 @@ def study(glass, evidence, limits, skies, fabrics, plant, initial, *, now, guard
         return _finish(dict(base,reason='review_due'))
     base.update(binding=frame['binding'],review_at=frame['review'].isoformat(),expires=frame['expires'].isoformat(),
                 excluded=frame['excluded'],position_evidence=frame['provenance'])
+    layout = frame['layout']
+    if layout.revision is not None:
+        base.update(coverage_revision=layout.revision, position_sources=layout.by_window)
     policy = frame['policy']
     lower, upper = [(policy['comfort_'+k+'_f']-32)*5/9 for k in ('min','max')]
     cache, spaces, losses = {}, {}, {}
     def evaluate(target, groups):
-        shapes, cost = profile(glass,frame['held'],target,groups)
+        shapes, cost = profile(glass,frame['held'],target,groups,layout=layout)
         out = []
         for j,f in enumerate(fabrics):
             planes = []
@@ -224,7 +228,7 @@ def study(glass, evidence, limits, skies, fabrics, plant, initial, *, now, guard
     results, plans = [], set()
     def add(target, groups):
         guard()
-        if (target,groups) in plans:
+        if (target,groups) in plans or not layout.complete(groups):
             return
         if len(plans)>=MAX_PLANS:
             raise ValueError('too many zone schedules')
@@ -260,7 +264,8 @@ def study(glass, evidence, limits, skies, fabrics, plant, initial, *, now, guard
     base.update(stable_first=stable, plausible_cases=len(skies)*len(fabrics),
                 material_difference_f_hours=MATERIAL_F_HOURS)
     base.update(rollouts=len(cache),schedules=len(results),position_profiles=len(spaces),
-                hold_assumption='constant_independent_positions', horizon_hours=24, contrast_hours=2,
+                hold_assumption=('constant_shared_travel' if len(set(layout.by_window.values()))<len(layout.by_window)
+                                 else 'constant_independent_positions'), horizon_hours=24, contrast_hours=2,
                 next_steps='reconsider_only',reference_units='c_k_hours_and_kwh_thermal',
                 alternatives=results)
     if not results:

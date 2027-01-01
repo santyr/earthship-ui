@@ -15,6 +15,7 @@ import os
 from household.codec import canonical, identity, loads
 from household.dc_balance import Bank, simulate
 from household.glazing import aperture_flux
+from household.shade_coverage import SCHEMA
 from household.shade_search import study
 from household.shade_weather import study_weather
 from household.solar_receivers import summarize_heat
@@ -133,7 +134,21 @@ def project(case, initial, glass, *, guard):
     return owner, skies, products, temp
 
 
-def replay(case, record, policies, guard):
+def shared_travel_example(glass, sample, source, linked):
+    """Change only the local fixture. Never invent an additional position event."""
+    require(sample['scope']=='local_simulation' and 'coverage' not in sample and source!=linked,
+            'independent local positions required')
+    members=sample['members']
+    pin=members[source]['mapping_id']
+    members[linked].update(observed=None,mapping_id=pin,epoch=members[source]['epoch'])
+    drives=[dict(source=k,windows=[source,linked] if k==source else [k],mapping_id=m['mapping_id'])
+            for k,m in members.items() if k!=linked]
+    sample['coverage']=dict(schema=SCHEMA,glass_id=glass.configuration_id,
+                            effective_at=sample['origin'],known_at=sample['known_at'],
+                            supersedes=None,drives=drives)
+
+
+def replay(case, record, policies, guard, *, linked=False):
     initial = original_inputs(record, case)
     glass = glass_config()
     started = perf_counter()
@@ -147,10 +162,19 @@ def replay(case, record, policies, guard):
         e = evidence(glass, policies[label], skies, PLANT, temp, FABRICS,
                      pct=glass.daylight_open_pct_estimate)
         e['issue_id'] = case['state']
+        if linked:
+            # In this illustration one common drive straddles a privacy boundary.
+            shared_travel_example(glass, e, 'shade-17', 'shade-18')
         result = study(glass, e, LIMITS, skies, FABRICS, PLANT, temp, now=e['origin'], guard=guard)
         require(not result['commands'] and result['automatic_actuation'] is False
                 and result['training_allowed'] is False and result['manual_only'] is True,
                 'simulation has no authority')
+        if linked:
+            require(result['hold_assumption']=='constant_shared_travel' and
+                    all(('shade-17' in keys)==('shade-18' in keys) for a in result['alternatives']
+                        for _,keys in a['groups']), 'split movement in shared travel illustration')
+            if label=='private':
+                require(result['excluded']['shade-17']=='shared_travel_inhibited', 'linked privacy refusal lost')
         if label == 'current':
             require(result['first'] is None and not result['alternatives'], 'no commissioning assumed')
         if label == 'private':
@@ -179,6 +203,8 @@ def main():
     p.add_argument('records', type=Path)
     p.add_argument('digest')
     p.add_argument('state')
+    p.add_argument('--linked-fixture', action='store_true',
+                   help='Simulate a single drive for Living Room 17 and Bathroom 18, with all original policy checks.')
     args = p.parse_args()
     end = perf_counter() + 26
 
@@ -196,7 +222,7 @@ def main():
     record, = (s for s in records if s.get('state') == args.state)
     with retained_input_reads():
         case = inputs(args.store, args.state, guard)
-    result = canonical(replay(case, record, snapshots(), guard))
+    result = canonical(replay(case, record, snapshots(), guard, linked=args.linked_fixture))
     require(len(result) < 192*1024, 'oversized study report')
     guard()
     print(result.decode())

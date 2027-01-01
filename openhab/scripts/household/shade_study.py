@@ -12,6 +12,7 @@ from .advice.shade_state import validate_event, target_observed
 from .codec import identity
 from .glazing import ZONES, Glass
 from .solar_planes import number
+from .shade_coverage import coverage
 from .state_fields import clock, DIGEST
 
 SCOPE = 'earthship-shade-study/v1'
@@ -152,17 +153,23 @@ def prepare(glass, evidence, limits, *, now):
         raise ValueError('expired or unavailable comparison')
     scope = policy['shades']
     held, excluded, events, provenance = {}, {}, [], {}
+    layout = coverage(glass,e)
+    zones = {a.shade_id:a.zone for a in glass.apertures}
+    targets = {}
     for a in glass.apertures:
         k = a.shade_id
         m = e['members'][k]
-        observed = m['observed']
+        source = layout.by_window[k]
+        observed = e['members'][source]['observed']
         if observed is None:
             return None
         event = validate_event(observed)
-        if (event['shade_id'] != k or event['zone'] != a.zone or event['epoch'] != m['epoch']
+        if (event['shade_id'] != source or event['zone'] != zones[source] or event['epoch'] != m['epoch']
                 or event['mapping_sha256'] != m['mapping_id'] or clock(event['available_at']) > known):
             return None
-        events.append(event)
+        if source==k:
+            events.append(event)
+            targets[k] = event['position_open_pct']
         held[k] = event['position_open_pct']
         if held[k] is None:
             return None
@@ -171,6 +178,9 @@ def prepare(glass, evidence, limits, *, now):
                              measured_open_pct=held[k], observed_at=event['observed_at'],
                              available_at=event['available_at'], actor=event['origin'],
                              confidence=event['feedback_basis'], movement=event['movement'])
+        if source!=k:
+            provenance[k].update(measured_open_pct=None, assumed_open_pct=held[k], source_slot=source,
+                                 confidence='assumed_common_travel')
         if not scope or k not in scope['shade_ids'] or not _eligible(a.zone,owner['zones'][a.zone],owner):
             excluded[k] = 'policy'
         elif m['healthy'] is not True or m['feedback_reconciled'] is not True:
@@ -183,9 +193,10 @@ def prepare(glass, evidence, limits, *, now):
         elif at-clock(m['last_movement']) < max(timedelta(minutes=max(limits.dwell_minutes,limits.settle_minutes)),
                                                seconds(policy['manual_hold_seconds'])):
             excluded[k] = 'settling_or_dwell'
-    if not target_observed(events,held,now=at):
+    if not target_observed(events,targets,now=at):
         return None
-    return dict(held=held,excluded=excluded,provenance=provenance,expires=expiry,policy=policy,
+    layout.exclude_linked(excluded)
+    return dict(layout=layout,held=held,excluded=excluded,provenance=provenance,expires=expiry,policy=policy,
                 review=min(expiry,known+seconds(policy['review_seconds'])),binding=binding(glass,e,limits))
 
 
