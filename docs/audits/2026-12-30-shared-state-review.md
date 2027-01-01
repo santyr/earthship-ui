@@ -6,6 +6,8 @@ Reviewed [earthship-ui at f90916a](https://github.com/santyr/earthship-ui/tree/f
 
 **HOME follow-up.** The [deployment and outcome record](../operations/home-solar-evidence.md) checks the selected releases directly. HOME uses v6 around v4 accounting and independently advancing shared forecasts. All ten private December 29 handoff documents were found and their hashes verified. Statements below about repository coverage describe the original review.
 
+The [January review](../operations/home-solar-evidence.md#january-review-for-the-household) supersedes the earlier console and outcome reader inventory for release decisions. The original observations below remain the baseline for replay.
+
 ## Decision
 
 Keep the immutable household state, its original forecasts and the independent observation and protection paths. Finish the work between **a consistent forecast** and **an informed household choice**. The project has demonstrated the former on real issues. It has yet to demonstrate that routine operation consistently compares alternatives, improves consequential decisions and learns from their outcomes.

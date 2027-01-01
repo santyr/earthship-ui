@@ -1,5 +1,13 @@
 # What would justify changing the household forecast?
 
+## Winter findings for model selection
+
+Changing hallway coefficients reduced several large warm errors on the earliest development days. Those coefficients did not yet exist at the time of those forecasts. The later comparison gave a different result. Both alternatives missed fewer cold readings but more hot readings. Both forecast comfortable conditions more often when measurements were outside the planning band. Keep the current selection and test future episodes with both sides of the band visible.
+
+The comparison uses the original weather and starting state. Score hourly readings against matching times. Score the daytime high separately against complete five-minute coverage. Exclude a changed measurement stream from the paired calculation. Preserve an unavailable issue in the original calendar even when the nearest retained publication could supply another forecast. Consecutive hours within a weather episode are correlated. A useful check on one date cannot establish improvement in another season.
+
+The [offline shade replay](../../../scripts/review_shade_replay.py) also varies household demand under common skies. A small midday load can increase collection when generation would otherwise be curtailed. Under weaker sunlight it can instead draw on the overnight reserve. Do not infer flexibility, bank capacity, a charging phase or an improvement in comfort from the displayed charge alone.
+
 ## Protocol recorded on December 30, 2026
 
 Keep the selected source and equipment owners. These are engineering screens for human review. They grant no preference, release or control authority. The [existing evaluation policy](../../operations/household-comparison-policy.md) requires an independently evidenced freeze. The family, selected input digest, issue time, challenger code, configuration, transforms, trial count and output must be pinned before the first prospective target. An incomplete registration is exploratory.

@@ -174,6 +174,8 @@ Implement the planner as a pure, replayable calculation. It consumes frozen fore
 
 ### Physical representation and evidence
 
+In the [shared movement example](../../../scripts/test_review_shade_coverage.py), two simulated windows use one travel source. Only the source has an observation. The second position is an assumption. Count each aperture’s heat and a shared motor’s travel once. A privacy restriction or hold on one member excludes the entire linked set. Recompute the comparison for the remaining members. The fixture provides no evidence of installed motor grouping.
+
 - Track command request, acknowledgement, reported position, independent observed position, estimated state and preview separately. Record requested and measured percent open, movement, source, event and availability times, device and mapping epochs, freshness, actor if known and confidence. Missing feedback means unknown.
 - Prepare for the planned **Dooya DD7066 P-Box** using the existing catalog, observation/history readers and policy owner. Verify actual hardware and capabilities when installed. Schema-v2 received-report continuity alone proves neither position at a specific time nor an intervention. Keep the observation path operational independently of automation preferences.
 - Model uncovered and covered glass separately. For a verified top-down roller, map travel to exposed area using a documented geometry curve. Distinguish interior and exterior shades, beam and diffuse transmission, reflection, inward release of absorbed heat, and nighttime insulation. An interior shade can still transfer absorbed sunlight inside. Closing it never automatically means zero gain. Avoid learning an independent free coefficient for every motor from a single thermometer.

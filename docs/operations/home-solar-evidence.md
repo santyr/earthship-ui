@@ -1,5 +1,34 @@
 # Can we count on heat and power tonight?
 
+## January review for the household
+
+**Check heat and battery reserve separately.** The electrical outlook can remain usable while a missing room reading prevents a fresh comfort forecast. Check each product’s horizon and the time of the first predicted problem. A later recovery can hide an earlier cold period or reserve crossing. A blank component leaves that question open.
+
+### What changed after the December audit?
+
+The detailed operating record stays on HOME. The December inventory below describes its original observation period. Three selections have since changed. The production console, the morning comparison reader and the paired scorer and maintenance package have each been verified separately. The forecast writer and the independent controls retain their existing owners. Updating the repository cannot change a selected service.
+
+| Audit question | Finding | Release decision |
+|---|---|---|
+| Do the two electrical descriptions conflict? | The [installed reader](#what-energy-actually-reads) wraps earlier accounting and AC data with a separate shared forecast. The dependency pin tests compatibility without choosing production. | Keep the existing mapping and source checks. |
+| Has the scenario evaluator reached a resident view? | The [worker comparison](../../openhab/scripts/household/decision_comparison.py) can carry a hold reference, a simulated alternative or an explicit refusal through an offline replay. A new observation can withdraw the comparison without rewriting its parent. | Keep unqualified effects out of operating advice. A display and a policy do not establish physical benefit. |
+| Does one forecast use the same sunlight for glass and panels? | The [shared calculation](../../openhab/scripts/household/solar_resource.py) supplies the two projections in replay. The [paired outcome test](../../openhab/scripts/test_solar_both_outcomes.py) checks that both scores retain the same issue. | Keep the installed writer. The new original format needs a complete compatible reader and rollback set and verified model bindings. |
+| Can we rely on every scheduled service success? | In the two-day review some issues were missed, with previous electrical forecasts remaining valid. Separate thermal gaps followed unavailable or expired input. Some retained outcomes lacked complete measurement coverage. | Check the product, original deadline and supporting observation. A successful job alone proves none of them. |
+| Can older readers be retired? | The console, outcome and archive owners can select different packages. Historical readers are still necessary. | Keep adapters with unresolved callers. Verify one-owner rollback before retirement. |
+
+### How to check one decision
+
+1. Follow a confirmed issue through the [winter replay](winter-issue-comparison.md). Preserve its original weather, starting charge, room and wall readings, policy and knowledge cutoff.
+2. Compare a proposed action with the same hold reference under each sky. Require both comfort and electricity support when the change affects both. If the assumed action was already in household demand, count it only once.
+3. Match the delivery and the later [outcome](../../openhab/scripts/household/decision_outcomes.py) by original parent and target. Keep any observed response separate from the prediction. The unchosen path has no measured outcome.
+4. For rollback, verify the selection and predecessor against the private migration record. Reverse the scorer and its maintenance reader together. Observe an ordinary cycle before considering reversal of the morning reader. The console has a separate reversible release. Never refresh the forecast clock to make an older release look current.
+
+### What did the checks establish?
+
+The production build and the unit suites passed. Browser and layout tests covered both view sizes. A repeated browser exercise used an isolated client. It cannot establish performance on a resident’s laptop. The [archive checks](../../openhab/scripts/test_forecast_parent_proofs.py) verified the original identity with solar data present, explicitly unavailable and absent in the older format. Where a large test run exceeded the admission window, smaller runs reconciled the collected test identities. Incomplete runs remain in the private record.
+
+The [winter assessment](../plans/earthship-solar/evaluation-record.md) separates model fit, false reassurance and seasonal qualification. The [acceptance register](../plans/earthship-solar/shared-state-acceptance.md) identifies the remaining gates. Keep the previous reference for the fixed forward trial. Reassess archive capacity before its final target. Neither a replay nor an adequate battery reserve grants permission to change equipment.
+
 ## HOME reconciliation, December 30, 2026
 
 A current projection can answer what the household forecast expects. It cannot yet establish that admitting more heat, starting a fan or moving demand will improve the night. A missing measurement needs to stay visible. Continue the ordinary routine for comparison, retain the independent alarms and treat any alternatives here as analysis.

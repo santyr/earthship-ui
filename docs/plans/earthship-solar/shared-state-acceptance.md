@@ -8,6 +8,15 @@ For each requirement, update the private `REQUIREMENTS_STATUS.json` on HOME and 
 
 **HOME check on December 30.** See the [current evidence](../../operations/home-solar-evidence.md) for the selected family, the distinct forecast issuer, service-level v6 compatibility, separate comfort preference, archive limits and readbacks. The ten prior files are present on HOME. Refresh them by reference. An isolated S15 evaluator test is insufficient to close S15–S17 in operation.
 
+## January release review
+
+Read the [updated release decisions](../../operations/home-solar-evidence.md#january-review-for-the-household) alongside the December task inventory. Preserve the original audit as a dated baseline. The current checks extend it in four areas.
+
+- **Read-only delivery** has separate installation and natural readback evidence for the current producer. Simulated publication failure, observer restart and loss of one forecast component have different tests. Neither the browser nor a projection chooses another producer.
+- **Calculation and archival** have a shared solar resource and an original-identity check through both outcome readers in isolation. One earlier archive verifier could recognize the outer weather record and miss an input dependency. Keep the newer writer unselected until forward and reverse compatibility cover every reader.
+- **Learning and advice** retain the current reference. The [winter comparisons](evaluation-record.md#winter-findings-for-model-selection) include unfavorable outcomes. The original decision stories cover reversals, contradictory plans, source timing, recovery and changed behavior with controlled fixtures. They do not prove a household response to an intervention.
+- **Retirement** remains open. A configured caller or an unresolved observation window warrants keeping the adapter. Preserve versioned originals, local handoff records and the independent protection owners.
+
 ## Work by original task
 
 The Q column maps every original invariant to its tasks. Q31 applies to all 23 rows and forbids new automatic equipment operation or settings changes. These records document past checks. Reconfirm live status on HOME.
