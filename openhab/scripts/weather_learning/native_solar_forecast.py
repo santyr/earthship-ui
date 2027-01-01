@@ -5,7 +5,7 @@ from household_job_budget import AdmissionDeferred
 from .config import Site,COLLECTIONS
 from .contracts import canonical,identity,instant
 from .evidence import utc
-from .features import prospective_snapshot
+from .features import prospective_snapshot, require_prospective_time
 
 SCHEMA='earthship-weathernext-native-forecast/v2'
 SOLAR_CONTRACT='native-SSRD-FDIR-horizontal-energy/v1'
@@ -39,7 +39,8 @@ def solar_pair(points,at):
 def derive(snapshot,*,origin,available_by,horizon_hours,site):
     origin,known=map(utc,(origin,available_by));targets=window(origin,horizon_hours)
     if known>origin or not isinstance(site,Site):raise ValueError('authoritative causally available v2 context required')
-    source=prospective_snapshot(snapshot,issued_at=known);prospective_snapshot(source,issued_at=origin)
+    source=prospective_snapshot(snapshot,issued_at=known)
+    require_prospective_time(source, origin)
     if source['site']!=dict(latitude=site.latitude,longitude=site.longitude,timezone=site.timezone):raise ValueError('v2 native source site differs')
     return source,component_rows(source,targets)
 
@@ -70,20 +71,23 @@ def make_component_forecast(snapshot,*,origin,available_by,horizon_hours,site):
     return value
 
 def validate_component_forecast(value):
-    from .native_forecast import FIELDS,_decode,_snapshot,MAX_CAPSULE_BYTES
+    validated_component_source(value)
+    return value
+
+
+def validated_component_source(value):
+    from .native_forecast import FIELDS, MAX_CAPSULE_BYTES, restore_source
     if (not isinstance(value,dict) or set(value)!=FIELDS|{'solar_input_contract'} or value['schema']!=SCHEMA or
             value['source']!='weathernext3' or value['solar_input_contract']!=SOLAR_CONTRACT or
             value['release_authorized'] is not False or value['automatic_actuation'] is not False or
             len(canonical(value))>MAX_CAPSULE_BYTES or value['forecast_sha256']!=identity({k:v for k,v in value.items() if k!='forecast_sha256'})):
         raise ValueError('closed original v2 solar forcing required')
-    body=_decode(value['source_original']);snapshot=_snapshot(body)
-    if identity(snapshot)!=value['snapshot_sha256']:raise ValueError('v2 source identity differs')
-    source,rows=derive(snapshot,origin=instant(value['origin']),available_by=instant(value['available_by']),
-        horizon_hours=value['horizon_hours'],site=Site(**value['site']))
+    source = restore_source(value)
+    rows = component_rows(source, window(instant(value['origin']), value['horizon_hours']))
     if (source['initialized_at']!=value['issued_at'] or source['ingestion_completed_at']!=value['captured_at'] or
             canonical(rows)!=canonical(value['rows']) or identity(rows)!=value['rows_sha256']):
         raise ValueError('v2 rows, energies or original availability differ')
-    return value
+    return source
 
 def load_component_forecast(archive,*,origin,available_by,horizon_hours,site):
     try:

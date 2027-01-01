@@ -394,12 +394,12 @@ def test_restored_packet_has_one_complete_native_validation_per_distinct_weather
     frozen=cycle.owner.capture_inputs(**cycle.arguments,astro_source=astro_source(NOW))
     body=frozen.to_dict()
     checks=[]
-    original=native_forecast.validate_native_forecast
+    original=native_forecast.validated_native_source
     def record(value):
         checks.append(sha256(canonical(value)).hexdigest())
         return original(value)
-    monkeypatch.setattr(native_forecast,'validate_native_forecast',record)
-    monkeypatch.setattr(selected_publication,'validate_native_forecast',record)
+    monkeypatch.setattr(native_forecast,'validated_native_source',record)
+    monkeypatch.setattr(selected_publication,'validated_native_source',record)
     with retained_weather_projections():
         restored=FrozenWeatherInputs(frozen.content)
         assert restored.to_dict()==body

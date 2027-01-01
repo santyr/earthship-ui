@@ -74,6 +74,15 @@ def validate_target(target):
     return target
 
 
+def require_prospective_time(body, issued_at):
+    """Check one clock on an already verified source, including the 24-hour edge."""
+    issued_at = utc(issued_at)
+    initialized=instant(body['initialized_at'])
+    if body['historical'] or instant(body['ingestion_completed_at'])>issued_at or not initialized<=issued_at<=initialized+timedelta(hours=24):
+        raise ValueError('prospectively available WeatherNext issue required')
+    return initialized
+
+
 def prospective_snapshot(snapshot,*,issued_at):
     """Revalidate the original native rows and availability for one decision."""
     from .weathernext_ee import parse_collection_response
@@ -84,9 +93,7 @@ def prospective_snapshot(snapshot,*,issued_at):
     snapshot_digest=identity(body)
     if 'snapshot_sha256' in snapshot and snapshot['snapshot_sha256']!=snapshot_digest:
         raise ValueError('original snapshot digest differs')
-    initialized=instant(body['initialized_at'])
-    if body['historical'] or instant(body['ingestion_completed_at'])>issued_at or not initialized<=issued_at<=initialized+timedelta(hours=24):
-        raise ValueError('prospectively available WeatherNext issue required')
+    initialized = require_prospective_time(body, issued_at)
     site=Site(**body['site'])
     rebuilt=[]
     for original in body['source_originals']:
@@ -106,6 +113,11 @@ def temperature_targets(snapshot,*,issued_at):
     """Build future targets from a retained, prospectively available issue."""
     issued_at=utc(issued_at)
     body=prospective_snapshot(snapshot,issued_at=issued_at)
+    return _temperature_targets(body, issued_at=issued_at)
+
+
+def _temperature_targets(body, *, issued_at):
+    """Build and validate the same targets for an already verified snapshot."""
     initialized=instant(body['initialized_at']);snapshot_digest=body['snapshot_sha256']
     site=Site(**body['site']);rebuilt=body['points']
     rows={}

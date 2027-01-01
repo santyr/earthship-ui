@@ -8,47 +8,39 @@ here; callers retain these original inputs with their common cycle evidence.
 from datetime import timedelta
 
 from .config import Site
-from .contracts import identity,instant
+from .contracts import canonical, instant
 from .evidence import utc
 from .features import prospective_snapshot
-from .native_forecast import _decode,_snapshot,validate_native_forecast
-from .provider import load_production_forecast,combine_publication_forecasts
+from .native_forecast import validated_native_source
+from .provider import _load_profile, combine_publication_forecasts
+
+
+def _covered(source, decision, end, variables):
+    """Require every condition on the original publication grid."""
+    step = timedelta(hours=1)
+    first = decision.replace(minute=0, second=0, microsecond=0) + step
+    last = end.replace(minute=0, second=0, microsecond=0)
+    if last < end:
+        last += step
+    available = {(p['variable'], instant(p['valid_at'])) for p in source['points']
+                 if p['variable'] in variables and p['statistic'] == 'mean' and p['value'] is not None}
+    at = first
+    while at <= last:
+        if any((variable, at) not in available for variable in variables):
+            return None
+        at += step
+    return source
 
 
 class _FrozenArchive:
-    def __init__(self,snapshot,known_at):
-        self.snapshot=snapshot
-        self.known_at=known_at
+    """Retained PV replay supplies an independent original at its own cutoff."""
+    def __init__(self, snapshot, known_at):
+        self.snapshot = snapshot
+        self.known_at = known_at
 
-    def eligible_snapshot(self,decision_at,target_end,*,required_variables):
-        # Independent original rederivation, not trust in the native packet's
-        # asserted hash. Missing condition fields withhold this profile rather
-        # than silently replacing its source with an independently newer run.
-        source=prospective_snapshot(self.snapshot,issued_at=self.known_at)
-        first=decision_at.replace(minute=0,second=0,microsecond=0)+timedelta(hours=1)
-        last=target_end.replace(minute=0,second=0,microsecond=0)
-        if last<target_end:last+=timedelta(hours=1)
-        for variable in required_variables:
-            available={instant(p['valid_at']) for p in source['points']
-                if p['variable']==variable and p['statistic']=='mean' and p['value'] is not None}
-            at=first
-            while at<=last:
-                if at not in available:return None
-                at+=timedelta(hours=1)
-        return source
-
-
-class _AsKnownArchive:
-    def __init__(self,archive,known_at):
-        self.archive=archive
-        self.known_at=known_at
-
-    def eligible_snapshot(self,decision_at,target_end,*,required_variables):
-        source=self.archive.eligible_snapshot(self.known_at,target_end,required_variables=required_variables)
-        if source is not None:
-            # A custom archive implementation must obey the same custody clock.
-            source=_FrozenArchive(source,self.known_at).eligible_snapshot(decision_at,target_end,required_variables=required_variables)
-        return source
+    def eligible_snapshot(self, decision_at, target_end, *, required_variables):
+        source = prospective_snapshot(self.snapshot, issued_at=self.known_at)
+        return _covered(source, decision_at, target_end, required_variables)
 
 
 def load_selected_publication_forecast(archive,*,native_forecast,astro_source=None):
@@ -59,10 +51,7 @@ def load_selected_publication_forecast(archive,*,native_forecast,astro_source=No
     a valid near profile. The returned provider has the original origin clock;
     its source clocks and optional native Astro availability are never renewed.
     """
-    validate_native_forecast(native_forecast)
-    source=_snapshot(_decode(native_forecast['source_original']))
-    if identity(source)!=native_forecast['snapshot_sha256']:
-        raise ValueError('selected numerical weather parent differs')
+    source = validated_native_source(native_forecast)
     origin=instant(native_forecast['origin']);known=instant(native_forecast['available_by'])
     site=Site(**native_forecast['site'])
     # An Astro observation arriving after acquisition must not enter the cycle,
@@ -71,7 +60,23 @@ def load_selected_publication_forecast(archive,*,native_forecast,astro_source=No
         try:
             if utc(astro_source['available_at'])>known:astro_source=None
         except (ValueError,KeyError,TypeError,AttributeError):astro_source=None
-    args=dict(decision_at=origin,site=site,astro_source=astro_source)
-    near=load_production_forecast(_FrozenArchive(source,known),required_horizon=timedelta(hours=24),**args)
-    extended=load_production_forecast(_AsKnownArchive(archive,known),required_horizon=timedelta(hours=336),**args)
-    return combine_publication_forecasts(extended=extended,near=near)
+
+    def resolve_near(decision, last, variables):
+        return _covered(source, decision, last, variables)
+
+    def resolve_extended(decision, last, variables):
+        candidate = archive.eligible_snapshot(known, last, required_variables=variables)
+        if candidate is None:
+            return None
+        # A claimed digest alone cannot attest to normalized rows supplied
+        # by an archive. Reuse only an exact copy of this reconstructed
+        # parent. Any other source must pass original validation on its own.
+        if candidate == source and canonical(candidate) == canonical(source):
+            return resolve_near(decision, last, variables)
+        other = prospective_snapshot(candidate, issued_at=known)
+        return _covered(other, decision, last, variables)
+
+    args = dict(decision_at=origin, site=site, astro_source=astro_source)
+    near = _load_profile(resolve_near, required_horizon=timedelta(hours=24), **args)
+    extended = _load_profile(resolve_extended, required_horizon=timedelta(hours=336), **args)
+    return combine_publication_forecasts(extended=extended, near=near)

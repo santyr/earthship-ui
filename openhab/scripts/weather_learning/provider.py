@@ -10,7 +10,7 @@ from zoneinfo import ZoneInfo
 from .config import Site
 from .contracts import canonical,identity,instant
 from .evidence import utc
-from .features import temperature_targets
+from .features import _temperature_targets, prospective_snapshot, require_prospective_time
 from .normalize import daily_solar_energy
 
 TEMPERATURE='station_head_temperature_2m'
@@ -96,6 +96,26 @@ def load_production_forecast(archive,*,decision_at,required_horizon,site,require
     original is INVALID_SOURCE. Neither condition makes an external request or
     selects another provider. The returned object grants no release authority.
     """
+    def resolve(decision, last, variables):
+        snapshot = archive.eligible_snapshot(decision, last, required_variables=variables)
+        if snapshot is None:
+            return None
+        # This boundary has always required an identified archive snapshot.
+        if not isinstance(snapshot, dict) or 'snapshot_sha256' not in snapshot:
+            raise ValueError('identified archive snapshot required')
+        return prospective_snapshot(snapshot, issued_at=decision)
+
+    return _load_profile(resolve, decision_at=decision_at, required_horizon=required_horizon,
+                         site=site, required_variables=required_variables, astro_source=astro_source)
+
+
+def _load_profile(resolve, *, decision_at, required_horizon, site, required_variables=REQUIRED, astro_source=None):
+    """Project a verified source. Keep selection errors local to this profile.
+
+    The resolver checks all normalized variables against the original rows
+    at acquisition. Recheck the publication clock even for a shorter profile
+    with a source shared by the numerical forecast.
+    """
     decision=utc(decision_at)
     if not isinstance(site,Site) or not isinstance(required_horizon,timedelta) or not timedelta(0)<required_horizon<=timedelta(hours=336):
         raise ValueError('authoritative site and bounded provider horizon required')
@@ -106,12 +126,11 @@ def load_production_forecast(archive,*,decision_at,required_horizon,site,require
     last=end.replace(minute=0,second=0,microsecond=0)
     if last<end:last+=timedelta(hours=1)
     try:
-        snapshot=archive.eligible_snapshot(decision,last,required_variables=required_variables)
+        snapshot = resolve(decision, last, required_variables)
         if snapshot is None:return _freeze(body)
         if snapshot['site']!=dict(latitude=site.latitude,longitude=site.longitude,timezone=site.timezone):raise ValueError('authoritative site differs')
-        # Reuse the complete original-capsule/unit rederivation. This checks all
-        # normalized variables, even when only temperature is requested.
-        temperature_targets(snapshot,issued_at=decision)
+        require_prospective_time(snapshot, decision)
+        _temperature_targets(snapshot, issued_at=decision)
         means=[row for row in snapshot['points'] if row['statistic']=='mean']
         points=[row for row in means if decision<instant(row['valid_at'])<=last]
         values={}

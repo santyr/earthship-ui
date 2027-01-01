@@ -10,7 +10,7 @@ import base64,binascii,json,sqlite3,zlib
 from .config import Site
 from .contracts import canonical,identity,instant,validate_snapshot
 from .evidence import utc
-from .features import prospective_snapshot
+from .features import prospective_snapshot, require_prospective_time
 from .weathernext_ee import parse_collection_response
 
 SCHEMA='earthship-weathernext-native-forecast/v1'
@@ -69,13 +69,39 @@ def _snapshot(body):
     return validate_snapshot(body|dict(points=points))
 
 
+def restore_source(value):
+    """Reconstruct the exact normalized source once for a native packet.
+
+    _snapshot parses each collection from the embedded Google rows and
+    checks the closed snapshot contract. There are no normalized points
+    from a caller to independently admit here. Check both original clocks
+    on that same reconstruction before any numerical or presentation use.
+    """
+    restored = _snapshot(_decode(value['source_original']))
+    digest = identity(restored)
+    if digest != value['snapshot_sha256']:
+        raise ValueError('original Google snapshot identity differs')
+    known, origin = map(instant, (value['available_by'], value['origin']))
+    if known > origin:
+        raise ValueError('native input collection must precede origin')
+    require_prospective_time(restored, known)
+    require_prospective_time(restored, origin)
+    if Site(**restored['site']) != Site(**value['site']):
+        raise ValueError('native Google site differs')
+    return restored | {'snapshot_sha256': digest}
+
+
 def _derive(snapshot,*,origin,available_by,horizon_hours,site):
     origin,known=map(utc,(origin,available_by));targets=_window(origin,horizon_hours)
     if not known<=origin:raise ValueError('native input collection must precede origin')
     if not isinstance(site,Site):raise ValueError('authoritative native site required')
     source=prospective_snapshot(snapshot,issued_at=known)
-    prospective_snapshot(source,issued_at=origin)
+    require_prospective_time(source, origin)
     if source['site']!=dict(latitude=site.latitude,longitude=site.longitude,timezone=site.timezone):raise ValueError('native Google site differs')
+    return source, _native_rows(source, targets)
+
+
+def _native_rows(source, targets):
     index={(point['variable'],instant(point['valid_at'])):point['value'] for point in source['points'] if point['statistic']=='mean'}
     rows=[]
     for at in targets:
@@ -84,7 +110,7 @@ def _derive(snapshot,*,origin,available_by,horizon_hours,site):
         temp=temp*9/5+32
         if not -40<=temp<=140 or not 0<=ghi<=1600 or wind<0:raise ValueError('Google forcing outside existing physical bounds')
         rows.append(dict(at=at.isoformat(),tempF=temp,radiationWm2=ghi,windMph=wind/.44704,weatherCode=None))
-    return source,rows
+    return rows
 
 
 def make_native_forecast(snapshot,*,origin,available_by,horizon_hours,site):
@@ -103,22 +129,26 @@ def make_native_forecast(snapshot,*,origin,available_by,horizon_hours,site):
 
 
 def validate_native_forecast(value):
+    validated_native_source(value)
+    return value
+
+
+def validated_native_source(value):
+    """Return the reconstructed parent only after verifying the complete packet."""
     if isinstance(value,dict) and value.get('schema')=='earthship-weathernext-native-forecast/v2':
-        from .native_solar_forecast import validate_component_forecast
-        return validate_component_forecast(value)
+        from .native_solar_forecast import validated_component_source
+        return validated_component_source(value)
     if (not isinstance(value,dict) or set(value)!=FIELDS or value['schema']!=SCHEMA or value['source']!='weathernext3' or
             value['release_authorized'] is not False or value['automatic_actuation'] is not False or len(canonical(value))>MAX_CAPSULE_BYTES or
             identity({k:v for k,v in value.items() if k!='forecast_sha256'})!=value['forecast_sha256']):
         raise ValueError('closed original native Google forecast required')
     if not isinstance(value['site'],dict) or set(value['site'])!={'latitude','longitude','timezone'}:raise ValueError('native Google site required')
-    body=_decode(value['source_original']);snapshot=_snapshot(body)
-    if identity(snapshot)!=value['snapshot_sha256']:raise ValueError('original Google snapshot identity differs')
-    source,rows=_derive(snapshot,origin=instant(value['origin']),available_by=instant(value['available_by']),
-        horizon_hours=value['horizon_hours'],site=Site(**value['site']))
+    source = restore_source(value)
+    rows = _native_rows(source, _window(instant(value['origin']), value['horizon_hours']))
     if (source['initialized_at']!=value['issued_at'] or source['ingestion_completed_at']!=value['captured_at'] or
             canonical(rows)!=canonical(value['rows']) or identity(rows)!=value['rows_sha256']):
         raise ValueError('native Google weather differs from original rows or clocks')
-    return value
+    return source
 
 
 def load_native_forecast(archive,*,origin,available_by,horizon_hours,site):
