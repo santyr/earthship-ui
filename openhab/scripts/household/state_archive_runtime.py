@@ -91,10 +91,14 @@ class RuntimeFiles:
             if signature(Path(row['path']))!=row['signature']:raise ValueError('retained runtime original changed after capture')
 
 
-def _json(files,path):
+def _pinned_bytes(files,path):
     path=Path(path);row=files.rows[str(path.resolve())];raw,opened=_private_file(path,row['bytes']);s=row['signature']
     if opened!=(s[0],s[1],s[2],s[5],s[6],s[7]) or signature(path)!=s or sha256(raw).hexdigest()!=row['bytes_sha256']:raise ValueError('pinned runtime JSON changed')
-    return loads(raw)
+    return raw
+
+
+def _json(files,path):
+    return loads(_pinned_bytes(files,path))
 
 
 def resolve_runtime_roots(custody,*,guard=lambda:None):

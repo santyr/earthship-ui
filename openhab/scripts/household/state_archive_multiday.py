@@ -2,7 +2,7 @@
 from pathlib import Path
 from .codec import canonical,loads,identity
 from .multiday_receipt import validate_retention,MAX_BYTES
-from .state_archive_runtime import RuntimeFiles,_json
+from .state_archive_runtime import RuntimeFiles,_json,_pinned_bytes
 from .state_retention import plan_retention
 from household_observation import _directory
 
@@ -30,7 +30,7 @@ def bind_multiday_candidates(*,owner_store,markers,guard=lambda:None):
             if child.resolve()!=child:raise ValueError('literal multiday original paths required')
         receipt_node=files.add(receipt_path,marker['receipt_bytes_sha256'],role='original_multiday_candidate_receipt',maximum=MAX_BYTES,private=True)
         source_node=files.add(source_path,marker['runtime_source_bytes_sha256'],role='original_multiday_numerical_sources',maximum=16*1024**2,private=True)
-        receipt=_json(files,receipt_path);package=_json(files,source_path)
+        receipt=_json(files,receipt_path);package=_pinned_bytes(files,source_path)
         validate_retention(marker,receipt=receipt,package=package,store=owner)
         marker_node['dependencies']=sorted({receipt_node['id'],source_node['id']})
         receipt_node['dependencies']=[source_node['id']]

@@ -7,7 +7,7 @@ import re
 from tempfile import TemporaryDirectory
 
 from .codec import canonical, identity, loads
-from .multiday_receipt import MAX_BYTES, validate_retention
+from .multiday_receipt import MAX_BYTES, retained_source_validations, validate_retention
 from .multiday_replay import _replay_candidate_bytes, _replay_score_bytes
 from .state_archive_multiday import _bind_multiday_score, bind_multiday_candidates
 from .state_storage import _write_new, read_private_file, require_private_directory, signature
@@ -30,7 +30,8 @@ def retained_candidate_validations():
     """Reuse pure validation only after reopening and verifying the originals."""
     token = _VALIDATED_CANDIDATES.set(set())
     try:
-        yield
+        with retained_source_validations():
+            yield
     finally:
         _VALIDATED_CANDIDATES.reset(token)
 
@@ -200,7 +201,7 @@ def _open_packed_candidate(*, directory, manifest_sha256, original_path, guard):
            companions[str(package_path)]['bytes_sha256'])
     validated = _VALIDATED_CANDIDATES.get()
     if validated is None or key not in validated:
-        validate_retention(marker, receipt=loads(receipt_raw), package=loads(package_raw), store=owner)
+        validate_retention(marker, receipt=loads(receipt_raw), package=package_raw, store=owner)
         if validated is not None and len(validated) < _MAX_VALIDATED_CANDIDATES:
             validated.add(key)
 
