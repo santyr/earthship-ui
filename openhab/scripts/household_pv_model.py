@@ -8,7 +8,8 @@ from bisect import bisect_left
 from collections.abc import Mapping
 from datetime import datetime,timedelta,time
 from hashlib import sha256
-from math import cos,sin,pi,isfinite
+from math import isfinite
+from household.solar_planes import Plane, total_only, transpose
 from types import MappingProxyType
 from zoneinfo import ZoneInfo
 from household.codec import loads,canonical,identity
@@ -83,31 +84,28 @@ def system_configuration(source,origin):
         return None,'unsupported_pv_system_configuration'
 
 
-def array_power(*,array,assumptions,ghi_wm2,elevation_degrees,azimuth_degrees,day_of_year,temp_f,wind_mph,horizon_elevation_degrees=None):
-    array=_array(array);p=_assumptions(assumptions)
-    ghi=_number(ghi_wm2,0,2000);elevation=_number(elevation_degrees,-90,90)
-    azimuth=_number(azimuth_degrees,0,360);doy=_number(day_of_year,1,366)
+def electrical_response(array, p, poa, temp_f, wind_mph):
+    """Incumbent Faiman and PVWatts response to incident power, in W/m²."""
     air=(_number(temp_f,-150,180)-32)*5/9
     wind=p['missing_wind_m_s'] if wind_mph is None else _number(wind_mph,0,250)*.44704
-    horizon=None if horizon_elevation_degrees is None else _number(horizon_elevation_degrees,0,90)
-    blocked=horizon is not None and elevation<=horizon
-    if elevation<=0:
-        return dict(dni_wm2=0.,dhi_wm2=0.,poa_wm2=0.,temperature_proxy_c=air,potential_dc_w=0.,missing_wind_assumption_used=wind_mph is None,direct_beam_blocked=blocked)
-    radians=pi/180;zenith_cos=sin(elevation*radians);angle=2*pi*(doy-1)/365
-    extra=1366.1*(1.00011+.034221*cos(angle)+.00128*sin(angle)+.000719*cos(2*angle)+.000077*sin(2*angle))
-    kt=min(1.,max(0.,ghi/(extra*max(zenith_cos,.065))))
-    diffuse=1-.09*kt if kt<=.22 else .9511-.1604*kt+4.388*kt**2-16.638*kt**3+12.336*kt**4 if kt<=.8 else .165
-    dhi=diffuse*ghi;dni=(ghi-dhi)/zenith_cos
-    if elevation<3 or dni<0:dni=0.;dhi=ghi
-    if blocked:dni=0.
-    local_ghi=dhi+dni*zenith_cos
-    tilt=array['surface_tilt_degrees']*radians
-    incidence=zenith_cos*cos(tilt)+cos(elevation*radians)*sin(tilt)*cos((azimuth-array['surface_azimuth_degrees'])*radians)
-    poa=max(0.,dni*incidence)+dhi*(1+cos(tilt))/2+local_ghi*p['albedo']*(1-cos(tilt))/2
     proxy=air+poa/(p['faiman_u0']+p['faiman_u1']*wind)
     dc=max(0.,poa*.001*array['dc_nameplate_w']*(1+p['gamma_pdc_per_c']*(proxy-25))*p['dc_loss_multiplier'])
-    return dict(dni_wm2=dni,dhi_wm2=dhi,poa_wm2=poa,temperature_proxy_c=proxy,potential_dc_w=dc,missing_wind_assumption_used=wind_mph is None,direct_beam_blocked=blocked)
+    return dict(poa_wm2=poa,temperature_proxy_c=proxy,potential_dc_w=dc,missing_wind_assumption_used=wind_mph is None)
 
+
+def array_plane(array, p):
+    return Plane(array['surface_azimuth_degrees'],array['surface_tilt_degrees'],p['albedo'])
+
+
+def array_power(*,array,assumptions,ghi_wm2,elevation_degrees,azimuth_degrees,day_of_year,temp_f,wind_mph,horizon_elevation_degrees=None):
+    array=_array(array);p=_assumptions(assumptions)
+    elevation=_number(elevation_degrees,-90,90)
+    horizon=None if horizon_elevation_degrees is None else _number(horizon_elevation_degrees,0,90)
+    blocked=horizon is not None and elevation<=horizon
+    _,light=total_only(ghi_wm2,elevation,day_of_year,blocked)
+    surface=transpose(light,elevation,azimuth_degrees,array_plane(array,p),total_fallback=True)
+    return dict(electrical_response(array,p,surface.total,temp_f,wind_mph),dni_wm2=light.dni,
+                dhi_wm2=light.dhi,direct_beam_blocked=blocked)
 
 
 INTERVAL_BASELINE_RULE='ending_hour_radiation_split_right_endpoint_geometry_interpolated_point_weather_v2'

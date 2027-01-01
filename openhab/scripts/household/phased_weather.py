@@ -41,12 +41,13 @@ def _slice(provider,representatives,scope):
 class PhasedWeather:
     """One frozen owner/opportunity, sticky failures and one evaluation per key."""
     def __init__(self,cycle,frozen):
-        from .cycle_weather import CycleProductionSelection,FrozenWeatherInputs,_frozen_provider,_restore_origin_contexts
+        from .weather_selection import CycleProductionSelection
+        from .frozen_weather import FrozenWeatherInputs, frozen_provider, restore_origin_contexts
         if type(cycle.owner) is not CycleProductionSelection or type(frozen) is not FrozenWeatherInputs:
             raise ValueError('original selected weather owner and frozen inputs required')
         self.cycle=cycle;self.frozen=frozen;self.value=frozen.to_dict()
         self.origin=clock(self.value['native_forecast']['origin'])
-        self.provider=_frozen_provider(self.value);self.contexts=_restore_origin_contexts(self.value['origin_contexts'])
+        self.provider=frozen_provider(self.value);self.contexts=restore_origin_contexts(self.value['origin_contexts'])
         self._failure=None;self._current=None;self._stages=[];self._evaluated={};self._prefix=None;self._final=None
         self._logical=[]
         for profile,body,status in _profiles(self.provider.to_dict()):

@@ -12,11 +12,11 @@ from household.thermal_inputs import FrozenThermalInputs,freeze_thermal_inputs
 
 @pytest.fixture
 def source_context(tmp_path,originals,monkeypatch):
-    import household.thermal_inputs as api
+    import household.frozen_thermal as api
     forecasts,artifacts,candidate,model,inputs,kwargs,paths=context(tmp_path,originals,monkeypatch)
-    real=api._signature
+    real=api.source_signature
     # Fixtures use historical ISSUE; only test query file birth is synthetic.
-    monkeypatch.setattr(api,'_signature',lambda path:real(path)[:3]+[0,0])
+    monkeypatch.setattr(api,'source_signature',lambda path:real(path)[:3]+[0,0])
     return model,inputs,kwargs['geometry'],tmp_path
 
 

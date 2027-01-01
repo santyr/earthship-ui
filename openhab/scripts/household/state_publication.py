@@ -7,8 +7,10 @@ import os,re,secrets,fcntl,shutil
 from .codec import canonical,identity,loads
 from .state_contracts import SCHEMA,MAX_STATE_BYTES,seal,validate_household_state
 from .state_fields import DIGEST,clock
-from .state_storage import recover_pending_links,entries
-from .state_outcome_checkpoint import STATUS as OUTCOME_STATUS, OutcomeAttachmentUnavailable, OutcomeUpdate, read_checkpoint
+from .state_storage import recover_pending_links, entries, write_exclusive as _write
+from .state_pointer import read_current, validate_original_state
+from .state_outcome_checkpoint import STATUS as OUTCOME_STATUS
+from .state_outcome_store import OutcomeAttachmentUnavailable, OutcomeUpdate, read_checkpoint
 from household_observation import _private_file,_directory,_move_no_replace
 
 # One archive-charged staging slot under the common publication lock.
@@ -130,28 +132,6 @@ def assemble_household_state(*,snapshot,forecast,advisories,history,applicabilit
         v=seal({k:x for k,x in v.items() if k!='state_id'},'state_id')
     return _publication_state(v, now)
 
-def read_current(store):
-    p=Path(store)/'current.json'
-    try:
-        before = p.lstat()
-    except FileNotFoundError:
-        return None
-    try:
-        raw = _private_file(p, MAX_STATE_BYTES)[0]
-    except ValueError:
-        # A rename unlinks an open reader's old inode and changes its ctime.
-        # Retry once only across an actual replacement, never for in-place
-        # mutation or for malformed content in a successfully read file.
-        if os.path.samestat(before, p.lstat()):
-            raise
-        raw = _private_file(p, MAX_STATE_BYTES)[0]
-    v=loads(raw)
-    return validate_household_state(v,now=v['published_at'])
-
-def _write(path,encoded):
-    fd=os.open(path,os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW,0o600)
-    with os.fdopen(fd,'wb') as stream:stream.write(encoded);stream.flush();os.fsync(stream.fileno())
-
 def _sync_directory(directory):
     fd = os.open(directory, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
     try:
@@ -200,7 +180,7 @@ def _recover_advice_parent(root, objects, *, guard):
     except FileNotFoundError:
         return
     state = loads(encoded)
-    validate_household_state(state, now=state['published_at'])
+    validate_original_state(state)
     if canonical(state) != encoded or state['advisories'] is None or state['forecast'] is None:
         raise ValueError('canonical staged advice state required')
     from .state_advice_originals import FIELDS, MAX_BYTES
@@ -448,7 +428,7 @@ def publish_household_state(state,*,store,expected_current_id,guard,maximum_stor
             try:guard();retain_under_lock(confirmation_path,confirmation_raw)
             except (OSError,ValueError,TimeoutError):pass
         if confirm_publication:
-            from .state_confirmation import confirm_committed_state
+            from .state_confirmation_writer import confirm_committed_state
             try:confirm_committed_state(root,v,clock_now=clock_now,guard=guard,maximum_store_bytes=maximum_store_bytes,under_lock=True)
             except (OSError,ValueError,TimeoutError):pass
         return v

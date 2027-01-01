@@ -85,7 +85,7 @@ def test_retained_preparation_restores_used_expiry_guards_without_inference(serv
  fresh=load_shared(serving,selected)
  def forbidden(*a,**kw):pytest.fail('inference while restoring verification')
  monkeypatch.setattr('weather_learning.production_selection.prepare_production_forecast',forbidden)
- monkeypatch.setattr('household.cycle_weather.prepare_production_forecast',forbidden)
+ monkeypatch.setattr('household.weather_selection.prepare_production_forecast',forbidden)
  restored=fresh.restore_preparation(product.to_dict())
  assert restored.to_dict()==product.to_dict() and fresh._used_expiries==expiries
  fresh.clock=lambda:min(expiries.values())

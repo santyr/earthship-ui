@@ -94,7 +94,7 @@ def test_new_owner_recovers_original_capture_after_physical_commit(restart_case,
 
 
 def test_recovery_confirms_current_physical_root_at_actual_retry_time(restart_case,monkeypatch):
-    import household.state_confirmation as confirmation
+    import household.state_confirmation_writer as confirmation
     case=restart_case
     def refuse(*a,**kw):raise OSError('simulated marker write failure')
     with monkeypatch.context() as first:

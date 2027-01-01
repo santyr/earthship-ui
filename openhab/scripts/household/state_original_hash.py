@@ -7,7 +7,7 @@ import os
 import stat
 from pathlib import Path
 from hashlib import sha256
-from .state_archive_catalog import signature, MAX_FILE
+from .state_storage import signature, MAX_ARCHIVE_FILE as MAX_FILE
 
 MODE = 'rwf_dontcache/v1'
 RWF_DONTCACHE = 0x80  # linux/fs.h; Linux 6.14+ preadv2 flag.

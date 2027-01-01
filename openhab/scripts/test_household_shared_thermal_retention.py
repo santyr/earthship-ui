@@ -36,7 +36,8 @@ def test_pending_forecast_roots_and_revalidation_without_writes(case,tmp_path,mo
 
 def test_unindexed_old_score_protects_forecast_and_native_queries(case,tmp_path,monkeypatch,originals):
     state,data,owner,args,config,now=prepared(case,tmp_path,monkeypatch,originals,scored=True)
-    from household.state_outcome_checkpoint import encode_checkpoint, read_archived_owner_score, read_owner_reference
+    from household.state_outcome_checkpoint import encode_checkpoint
+    from household.state_outcome_store import read_archived_owner_score, read_owner_reference
     from test_household_state_outcome_checkpoint import write_blobs
 
     folder=owner/'shared-thermal-outcomes'

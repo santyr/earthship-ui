@@ -220,7 +220,7 @@ def retain_weather_inputs(frozen,*,store,clock_now,guard,maximum_store_bytes=16*
     No pointer, source selection or inference runs here. The returned receipt
     records actual immutable readback, independently of input acquisition time.
     """
-    from .cycle_weather import FrozenWeatherInputs
+    from .frozen_weather import FrozenWeatherInputs
     if not isinstance(frozen,FrozenWeatherInputs):raise ValueError('original frozen weather inputs required')
     reference=_retain_input_blob(frozen,store=store,clock_now=clock_now,guard=guard,maximum_store_bytes=maximum_store_bytes,
         schema='earthship-retained-weather-inputs/v1')
@@ -404,7 +404,7 @@ def retained_input_reads():
         yield
         return
     from .source_handoff import retained_geometry_reads
-    from .cycle_weather import retained_weather_projections
+    from .frozen_weather import retained_weather_projections
     token=_INPUT_READS.set({});validation_token=_ORIGINAL_VALIDATIONS.set({})
     try:
         with retained_geometry_reads(),retained_weather_projections():yield
@@ -423,7 +423,7 @@ def _remember_input(key,frozen):
 
 
 def read_weather_inputs(store,reference):
-    from .cycle_weather import FrozenWeatherInputs
+    from .frozen_weather import FrozenWeatherInputs
     raw=_read_input_blob(store,reference)
     key=_input_read_key(store,reference,'weather');cache=_INPUT_READS.get()
     frozen=None if cache is None else cache.get(key)
@@ -545,7 +545,7 @@ def validate_independent_inputs(value):
 
 
 def _validate_independent_inputs(value):
-    from .cycle_weather import FrozenWeatherInputs
+    from .frozen_weather import FrozenWeatherInputs
     from .state_fields import restore_shared_snapshot
     from .state_sources import snapshot_from_legacy
     from .power_snapshot import RECEIPT_FIELDS,MAX_BYTES
@@ -688,7 +688,7 @@ def _validate_weather_original(value,weather):
 
 def replay_weather_original(value,weather,*,guard=lambda:None):
     """Cold numerical replay, explicitly outside the operational inference cache."""
-    from .cycle_weather import cycle_weather_runtime
+    from .weather_selection import cycle_weather_runtime
     from weather_learning.provider import ProviderSnapshot
     from weather_learning.production_training import ProductionBundle
     from weather_learning.probabilistic_issue import OriginContext
@@ -811,7 +811,7 @@ def archive_size(root,*,reserve=0):
 
 def retain_under_lock(path,raw):
     """Caller holds the common state publication lock and checked quota."""
-    from .state_publication import _write
+    from .state_storage import write_exclusive as _write
     path=Path(path);path.parent.mkdir(mode=0o700,exist_ok=True);_directory(path.parent)
     recover_pending_links(path.parent,maximum=MAX_ORIGINAL)
     try:
@@ -834,7 +834,7 @@ def retain_under_lock(path,raw):
 
 def confirm_weather_publication(state,*,store,now,guard,maximum_store_bytes):
     """Confirm a real current.json readback, separately from prepared physics."""
-    from .state_publication import read_current
+    from .state_pointer import read_current
     if type(maximum_store_bytes) is not int or not 1<=maximum_store_bytes<=MAX_ARCHIVE_BYTES:raise ValueError('bounded state retention budget required')
     root=Path(store);_directory(root);weather=state['forecast']['weather']
     fd=os.open(root/'publication.lock',os.O_RDWR|os.O_CREAT|os.O_NOFOLLOW,0o600)
@@ -900,7 +900,7 @@ def _thermal_input_receipt(reference):
 
 
 def validate_thermal_retention(reference,frozen):
-    from .thermal_inputs import FrozenThermalInputs
+    from .frozen_thermal import FrozenThermalInputs
     _thermal_input_receipt(reference)
     if type(frozen) is not FrozenThermalInputs:raise ValueError('original frozen thermal inputs required')
     value=frozen.to_dict()
@@ -915,7 +915,7 @@ def validate_thermal_retention(reference,frozen):
 
 def retain_thermal_inputs(frozen,*,store,clock_now,guard,maximum_store_bytes=16*1024**2):
     """Admit the complete batch before writing; capsule last, receipt last."""
-    from .thermal_inputs import FrozenThermalInputs
+    from .frozen_thermal import FrozenThermalInputs
     if type(frozen) is not FrozenThermalInputs:raise ValueError('original frozen thermal inputs required')
     if type(maximum_store_bytes) is not int or not 1<=maximum_store_bytes<=MAX_ARCHIVE_BYTES:
         raise ValueError('bounded shared state retention budget required')
@@ -969,7 +969,7 @@ def retain_thermal_inputs(frozen,*,store,clock_now,guard,maximum_store_bytes=16*
         for digest,ref in refs.items():
             if weather_blob_signature_for_retention(root,digest)!=ref['blob_signature']:
                 raise ValueError('thermal retained batch changed during capture')
-        from .thermal_inputs import _signature
+        from .frozen_thermal import source_signature as _signature
         for path,original in value['native_sources'].items():
             if _signature(path)!=original['signature']:
                 raise ValueError('original thermal query changed at batch boundary')
@@ -981,7 +981,7 @@ def retain_thermal_inputs(frozen,*,store,clock_now,guard,maximum_store_bytes=16*
 def read_thermal_inputs(store,reference,*,guard=lambda:None):
     """Restore literal immutable bytes, without current inputs or model grants."""
     # Snapshot before callbacks: caller mutations cannot redirect original reads.
-    from .thermal_inputs import FrozenThermalInputs
+    from .frozen_thermal import FrozenThermalInputs
     reference=loads(canonical(reference));refs=_thermal_input_receipt(reference)
     guard();content=_read_input_blob(store,reference['capsule'])
     buffers=[]

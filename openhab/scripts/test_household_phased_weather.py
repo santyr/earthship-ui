@@ -107,7 +107,7 @@ def test_changed_original_after_prefix_cannot_prepare_remainder(case):
 
 def test_started_prefix_failure_is_terminal_without_retry(case,monkeypatch):
     c=case;calls=[]
-    import household.cycle_weather as source
+    import household.weather_selection as source
     error=ArithmeticError('synthetic original weather numerical failure')
     def failed(**kw):calls.append(1);raise error
     monkeypatch.setattr(source,'prepare_production_forecast',failed)

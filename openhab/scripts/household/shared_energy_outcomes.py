@@ -6,6 +6,7 @@ No forecast inference, source query, legacy plan or action qualification.
 from pathlib import Path
 from hashlib import sha256
 from .codec import canonical,loads,identity
+from .outcome_runtime import reader_manifest
 from .state_fields import clock,DIGEST
 from .shared_energy_origin import read_shared_energy_origin,POPULATION
 from household.battery_outcomes import HORIZONS
@@ -17,15 +18,13 @@ FIELDS={'schema','inputs','runtime_manifest','output','receipt_sha256'}
 
 
 def runtime_manifest():
-    root=Path(__file__).resolve().parents[1]
-    names=('household/shared_energy_outcomes.py','household/shared_energy_origin.py','household/state_confirmation.py',
-        'household/shared_energy_schedule.py','household/shared_energy_performance.py','household_calibrated_score.py',
-        'household/codec.py','household/state_fields.py','household/state_contracts.py','household/forecast_contracts.py',
-        'household/forecast_views.py','household/forecast_originals.py','household/weather_originals.py',
-        'household/state_publication.py','household/state_storage.py','household/control_contracts.py','household/evidence.py',
-        'household_calibrated_outcomes.py','household_ac_load_window.py','household_ac_load_model.py',
-        'household/battery_outcomes.py')
-    result={'openhab/scripts/'+n:sha256((root/n).read_bytes()).hexdigest() for n in names}
+    result = reader_manifest((
+        'household/shared_energy_outcomes.py', 'household/shared_energy_origin.py',
+        'household/shared_energy_schedule.py', 'household/shared_energy_performance.py',
+        'household_calibrated_score.py', 'household/control_contracts.py', 'household/evidence.py',
+        'household_calibrated_outcomes.py', 'household_ac_load_window.py', 'household_ac_load_model.py',
+        'household/battery_outcomes.py',
+    ))
     import earthship_energy.power_evidence as companion
     for name in ('power_evidence.py','power_intervals.py','bms_evidence.py','ac_evidence.py'):
         result['companion/'+name]=sha256((Path(companion.__file__).parent/name).read_bytes()).hexdigest()

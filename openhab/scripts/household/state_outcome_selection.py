@@ -6,7 +6,8 @@ from time import monotonic
 from . import shared_energy_schedule as energy, shared_thermal_schedule as thermal
 from .codec import canonical, loads
 from .state_fields import clock
-from .state_outcome_checkpoint import OutcomeUpdate, STATUS, read_checkpoint, read_owner_reference
+from .state_outcome_checkpoint import STATUS
+from .state_outcome_store import OutcomeUpdate, read_checkpoint, read_owner_reference
 from .state_storage import read_private_file
 
 WINDOW = timedelta(days=7)

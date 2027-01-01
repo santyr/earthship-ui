@@ -28,7 +28,8 @@ def test_pending_index_resolves_to_actual_custody_nodes_without_writes(energy_ca
 
 def test_old_unindexed_score_revision_keeps_its_original_archive(energy_case,monkeypatch,tmp_path):
     state,source,obs,owner,store,calls,reserved,args=setup(energy_case,monkeypatch,tmp_path)
-    from household.state_outcome_checkpoint import encode_checkpoint, read_archived_owner_score, read_owner_reference
+    from household.state_outcome_checkpoint import encode_checkpoint
+    from household.state_outcome_store import read_archived_owner_score, read_owner_reference
     from test_household_state_outcome_checkpoint import write_blobs
 
     run(**args);index_path=store/'shared-index.json';index=json.loads(index_path.read_bytes())
@@ -113,7 +114,8 @@ def test_shared_owner_audit_requires_explicit_retention_mode(monkeypatch):
 
 def test_outcome_attachment_commits_carries_forward_and_rolls_back(energy_case,monkeypatch,tmp_path):
     from household.state_contracts import validate_household_state
-    from household.state_outcome_checkpoint import OutcomeUpdate, read_checkpoint, read_owner_reference, STATUS
+    from household.state_outcome_checkpoint import STATUS
+    from household.state_outcome_store import OutcomeUpdate, read_checkpoint, read_owner_reference
     from household.state_publication import assemble_household_state, publish_household_state, read_current
 
     state,source,obs,owner,store,calls,reserved,args=setup(energy_case,monkeypatch,tmp_path)

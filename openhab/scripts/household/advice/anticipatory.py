@@ -6,7 +6,8 @@ exists. No fictitious causal calibration or night insulation coefficient.
 """
 from dataclasses import replace
 from datetime import timedelta
-from math import cos, sin, radians,isfinite
+from math import isfinite
+from ..solar_planes import incidence
 from zoneinfo import ZoneInfo
 from ..codec import canonical,identity
 from ..control_contracts import instant
@@ -17,8 +18,7 @@ from .contracts import number
 def solar_access(elevation, azimuth, facing=180., tilt_from_horizontal=90.):
     """Direct-beam incidence cosine onto glazing, not heat gain in watts."""
     number(elevation, -90, 90); number(azimuth, 0, 360); number(facing, 0, 360); number(tilt_from_horizontal, 0, 90)
-    return 0. if elevation <= 0 else max(0., sin(radians(elevation))*cos(radians(tilt_from_horizontal))
-        + cos(radians(elevation))*sin(radians(tilt_from_horizontal))*cos(radians(azimuth-facing)))
+    return incidence(elevation, azimuth, facing, tilt_from_horizontal)
 
 
 def discomfort(states, low, high):
@@ -54,17 +54,8 @@ def forecast_advice(context, *, snapshot, now, low, high, timezone_name, glazing
     geometry = _geometry(value)
     facing, tilt = 180., 90.
     if glazing is not None:
-        from .contracts import closed
-        fields={'schema','azimuth_degrees','tilt_from_horizontal_degrees','basis'}
-        if glazing.get('schema') == 'earthship-advice-glazing/v2':
-            fields.add('front_overhang')
-            if glazing.get('front_overhang') is not False:
-                raise ValueError('only confirmed no-overhang geometry is supported')
-        closed(glazing, fields)
-        if glazing['schema'] not in ('earthship-advice-glazing/v1','earthship-advice-glazing/v2') or glazing['basis'] != 'operator_report':
-            raise ValueError('explicit operator glazing geometry required')
-        facing = number(glazing['azimuth_degrees'],0,360)
-        tilt = number(glazing['tilt_from_horizontal_degrees'],0,90)
+        from ..glazing import geometry as glazing_geometry
+        facing, tilt = glazing_geometry(glazing)
     from thermal_model.installed_shade_dynamics import InstalledShadeForcing
     from native_irradiance_shade import NativeIrradianceShadeDynamics
     from ..thermal_weather_conditioning import apply_conditioning

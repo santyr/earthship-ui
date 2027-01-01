@@ -95,8 +95,11 @@ def consume(*, store, retention, runtime_manifest, producer_revision,
             original=read_original(store,forecast)
             original_snapshot=read_forecast_inputs(store,original['input_retention']).to_dict()['input_snapshot']
     from .advisories import coordinate_advice
+    from .decision_originals import prepare as prepare_comparisons
+    comparisons=prepare_comparisons(snapshot=value['snapshot'],forecast=forecast,policy=policy,
+        context=context,now=now,original=original_snapshot,previous=previous,guard=guard)
     advice=None if forecast is None else coordinate_advice(snapshot=value['snapshot'],forecast_bundle=forecast,
-        candidate_scenarios=[],capability_registry={},policy=policy,
+        candidate_scenarios=comparisons,capability_registry={},policy=policy,
         previous_report=None if previous is None else previous['advisories'],now=now,
         baseline_thermal_enabled=baseline_advice,forecast_snapshot=original_snapshot)
     def check():guard();policy_guard()
@@ -108,6 +111,7 @@ def consume(*, store, retention, runtime_manifest, producer_revision,
         return publish_household_state(state,store=store,expected_current_id=None if previous is None else previous['state_id'],
             guard=check,maximum_store_bytes=maximum_store_bytes,observation_retention=retention,
             advice_context=context if advice is not None else None,advice_baseline_enabled=baseline_advice,
+            advice_scenarios=comparisons,
             advice_forecast_snapshot=original_snapshot,confirm_publication=True,clock_now=clock_now,
             observation_predecessor=publication_context,outcome_update=attached_outcomes)
 
@@ -126,7 +130,7 @@ def consume(*, store, retention, runtime_manifest, producer_revision,
                 check();outcome_status='deferred'
         else:
             outcome_status='event_checkpoint_unavailable'
-    from .state_outcome_checkpoint import OutcomeAttachmentUnavailable
+    from .state_outcome_store import OutcomeAttachmentUnavailable
     try:
         state=publish(outcome_update)
     except OutcomeAttachmentUnavailable:
@@ -141,7 +145,7 @@ def consume(*, store, retention, runtime_manifest, producer_revision,
 
 
 def _result(store,state,*,guard,clock_now,maximum_store_bytes,status,written,history_available,history_recorded,history_ingestion):
-    from .state_confirmation import confirm_committed_state
+    from .state_confirmation_writer import confirm_committed_state
     from .source_handoff_worker import _advice_confirmation_status,_root_confirmation_status
     try:
         confirm_committed_state(store,state,clock_now=clock_now,guard=guard,maximum_store_bytes=maximum_store_bytes)

@@ -21,6 +21,9 @@ class NumericalCacheExhausted(ValueError):
 
 
 def _check_cache_capacity(cache, *, added_bytes=0, added_entries=0):
+    if isinstance(cache, NumericalCache):
+        added_entries += cache.component_entries
+        added_bytes += cache.component_bytes
     if len(cache) + added_entries > MAX_NUMERICAL_CACHE_ENTRIES:
         raise NumericalCacheExhausted('bounded inference cache exhausted')
     if added_bytes + sum(map(len, cache.values())) > MAX_NUMERICAL_CACHE_BYTES:
@@ -43,10 +46,23 @@ class NumericalCache(dict):
 
     def __init__(self):
         super().__init__()
+        self.component_entries = self.component_bytes = 0
         self._counts = dict.fromkeys(self._COUNTERS, 0)
         self._nodes = {}
         self._node_events_without_detail = 0
         self._saturated = False
+
+    def charge_components(self, *, entries, storage_bytes):
+        """Charge typed, opportunity-local blocks against the same graph budget.
+
+        This is a cumulative charge until the whole opportunity is discarded.
+        Clearing just the byte dictionary cannot free a typed block.
+        """
+        if type(storage_bytes) is not int or storage_bytes <= 0 or type(entries) is not int or entries not in (0, 1):
+            raise ValueError("bounded component charge required")
+        _check_cache_capacity(self, added_entries=entries, added_bytes=storage_bytes)
+        self.component_entries += entries
+        self.component_bytes += storage_bytes
 
     def _count(self, name, amount=1):
         total = self._counts[name] + amount
@@ -187,7 +203,7 @@ def _evaluate_forecast_products(*,selected_inputs,initial_state,scenarios,config
                 dependencies={key:context[key] for key in m['dependencies']}
                 key=identity({'model_id':m['model_id'],'runtime_id':m.get('runtime_id'),'dependencies':dependencies})
                 if key not in cache:
-                    if len(cache)>=MAX_NUMERICAL_CACHE_ENTRIES:raise NumericalCacheExhausted('bounded inference cache exhausted')
+                    _check_cache_capacity(cache, added_entries=1)
                     if metrics is not None:metrics._node(key,m,'inference_attempts')
                     try:
                         value=m['evaluate'](loads(canonical(dependencies)))

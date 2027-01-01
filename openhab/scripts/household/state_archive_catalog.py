@@ -4,22 +4,21 @@ Physical objects have path-and-byte identities; semantic IDs can occur in more
 than one custody bucket. No expiry policy, consumer completeness or permission
 to collect is inferred from a successful filesystem scan.
 """
-from .state_storage import OPPORTUNITY_FILES,signature
+from .preparation_contract import identifies_preparation
+from . import state_storage
+from .state_storage import OPPORTUNITY_FILES, signature
 from pathlib import Path
 from hashlib import sha256
-import os,re,stat
+import re
 from .codec import canonical,loads,identity
-from .state_storage import MAX_OBJECTS,MAX_ARCHIVE_OBJECTS,entries,MAX_ARCHIVE_BYTES
+from .state_storage import (MAX_OBJECTS, MAX_ARCHIVE_BYTES, entries, ARCHIVE_BUCKETS as BUCKETS,
+                            MAX_ARCHIVE_FILE as MAX_FILE, MAX_CATALOG_OBJECTS)
 from .state_retention import plan_retention,ROOT_KINDS
 from household_observation import _directory,_private_file
 
-BUCKETS=('objects','weather-originals','weather-emissions','weather-blobs','advice-originals','state-emissions','observation-originals')
-MAX_FILE=16*1024**2
+# Preserve the original catalog vocabulary for retained readers.
+MAX_ARCHIVE_OBJECTS=state_storage.MAX_ARCHIVE_OBJECTS
 MAX_TOTAL=MAX_ARCHIVE_BYTES
-# Paged read-only inventory includes aggregate charged originals plus bounded
-# uncharged root controls/interrupted evidence. Flat catalogs and local graph
-# planning retain MAX_OBJECTS; this does not enlarge producer directories.
-MAX_CATALOG_OBJECTS=MAX_ARCHIVE_OBJECTS+MAX_OBJECTS
 NAME=re.compile(r'[a-f0-9]{64}\.json')
 SCHEMA='earthship-shared-archive-catalog/v2'
 
@@ -104,7 +103,7 @@ def _summary(bucket,v,stem,*,store=None,guard=lambda:None):
                 for row in thermal['sources']:dep('weather-blobs',row['blob']['blob_sha256'])
             external.append(('source_handoff',intake['handoff']['handoff_id']))
             external.append(('producer_revision',intake['input_snapshot']['code_revision']))
-        elif retained.get('schema') in ('earthship-independent-forecast-preparation/v1','earthship-independent-forecast-preparation/v2','earthship-independent-forecast-preparation/v3','earthship-independent-forecast-preparation/v4'):
+        elif identifies_preparation(retained):
             _identified(retained,'preparation_id')
             dep('weather-blobs',retained['input_retention']['blob_sha256'])
             extension=retained.get('extended_pv')
@@ -146,7 +145,7 @@ def _summary(bucket,v,stem,*,store=None,guard=lambda:None):
                 external.extend(('thermal_weather_execution_source',pin) for pin in parent['runtime_manifest'].values())
             external.extend(('thermal_execution_source',pin) for pin in retained['execution_runtime'].values())
         elif retained.get('schema')=='earthship-frozen-native-thermal-inputs/v1':
-            from .thermal_inputs import FIELDS
+            from .frozen_thermal import FIELDS
             if set(retained)!=FIELDS:raise ValueError('closed thermal input custody required')
             _identified(retained,'inputs_id')
             sources=retained['native_sources']

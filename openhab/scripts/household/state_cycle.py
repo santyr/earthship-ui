@@ -15,7 +15,7 @@ THERMAL_FORCING_PROJECTION='selected_thermal_forcing/v1'
 
 def _selected_thermal_forcings(capture):
     """Project literal consumed forcings; never run a thermal/weather model."""
-    from .cycle_weather import _read_projection,_remember_projection
+    from .frozen_weather import _read_projection,_remember_projection
     from native_thermal_artifact import fit_profile
     import native_thermal_forecast as native
     context=capture.get('weather_conditioning')
@@ -170,7 +170,7 @@ def bundle_from_energy(*,snapshot,energy,plan,component=None,profiled=None,avail
       computed_at=computed,available_at=available_at or computed,valid_until=until,products=products,component_status=statuses,
       **({} if weather_view is None else {'weather':weather_view})))
 
-def bundle_from_independent_energy(*,snapshot,energy_snapshot,energy,available_at,weather_view=None,thermal=None,thermal_status=None,extended_pv=None,extended_pv_status=None,projection_contract=None):
+def bundle_from_independent_energy(*,snapshot,energy_snapshot,energy,available_at,weather_view=None,thermal=None,thermal_status=None,extended_pv=None,extended_pv_status=None,projection_contract=None,sunlight=None,expect_sunlight=False):
     """Bind existing independent kernels to the original common public snapshot.
 
     This composes retained results only. Producer/decoder qualification, frozen
@@ -331,8 +331,36 @@ def bundle_from_independent_energy(*,snapshot,energy_snapshot,energy,available_a
                 clock(weather_view['available_at'])>available or clock(weather_view['valid_until'])<=available):
             raise ValueError('independent weather and energy original parents differ')
         computed=max(clock(computed),clock(weather_view['computed_at'])).isoformat()
+    if type(expect_sunlight) is not bool or (sunlight is not None and not expect_sunlight):
+        raise ValueError('explicit sunlight projection contract required')
+    if expect_sunlight:
+        statuses['site_sunlight']=dict(available=False,reason='site_sunlight_unavailable')
+        statuses['solar_heat']=dict(available=False,reason='solar_heat_unavailable')
+    if sunlight is not None:
+        from .solar_selection import RULE,hourly_products
+        if not derived['pv'] or projection_contract is None:
+            raise ValueError('solar selection requires its original receiving plane')
+        series=list(hourly_products(sunlight,energy))
+        times['solar']=available_at
+        expiry['solar']=min(expiry['pv'], clock(until) if weather_view is None else clock(weather_view['valid_until']))
+        resource=sunlight['resource']
+        for target,entity,scope,unit,rows in series:
+            product(target,entity,scope,unit,'interval_total',rows,'solar',RULE,
+                    product_feature=resource['solar_resource_id'],
+                    product_configuration=sunlight['response']['glazing_id'] if entity=='front_glazing' else
+                        identity(energy['component']['component_window']['raw_projection']['array']) if entity=='pv_array' else
+                        identity(resource['policy']),
+                    product_parents=[sunlight['selection_id'],resource['forecast_sha256'],resource['geometry_sha256'],
+                                     resource['policy']['terrain']])
+        statuses['site_sunlight']=dict(available=True,reason=None)
+        if any(name=='unshaded_heat' and len(rows)==24 for name,_,_,_,rows in series):
+            statuses['solar_heat']=dict(available=True,reason=None)
+        else:
+            statuses['solar_heat']['reason']='optical_coverage_incomplete'
+        computed=available_at
     selection=dict(policy='selected_independent_cycle/v1',energy=energy['model_selection_id'],energy_receipt=energy['receipt_sha256'],
         weather=None if weather_view is None else weather_view['weather_id'])
+    if sunlight is not None:selection['site_sunlight']=sunlight['selection_id']
     if thermal is not None:selection['thermal']=thermal['thermal_id']
     if extended_pv is not None:
         selection['extended_pv']=extended_pv['receipt_sha256'];computed=max(clock(computed),clock(extended_pv['output']['computed_at'])).isoformat()

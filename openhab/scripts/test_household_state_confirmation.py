@@ -24,7 +24,7 @@ def test_weatherless_root_is_confirmed_only_after_actual_pointer_readback(tmp_pa
 
 
 def test_confirmation_recovery_preserves_first_clock_and_current_pointer(tmp_path):
-    from household.state_confirmation import confirm_committed_state,read_confirmed_state
+    from household.state_confirmation_writer import confirm_committed_state,read_confirmed_state
     state=Publication().state();now=clock(state['published_at'])+timedelta(seconds=3)
     publish_household_state(state,store=tmp_path,expected_current_id=None,guard=lambda:None)
     a=confirm_committed_state(tmp_path,state,clock_now=lambda:now,guard=lambda:None)
@@ -36,7 +36,7 @@ def test_confirmation_recovery_preserves_first_clock_and_current_pointer(tmp_pat
 
 
 def test_uncommitted_object_or_superseded_root_cannot_be_confirmed(tmp_path):
-    from household.state_confirmation import confirm_committed_state
+    from household.state_confirmation_writer import confirm_committed_state
     a=Publication().state();b=Publication().state(a)
     publish_household_state(a,store=tmp_path,expected_current_id=None,guard=lambda:None)
     with pytest.raises(ValueError,match='current root'):
@@ -47,7 +47,7 @@ def test_uncommitted_object_or_superseded_root_cannot_be_confirmed(tmp_path):
 
 
 def test_post_commit_confirmation_failure_does_not_erase_actual_publication(tmp_path,monkeypatch):
-    import household.state_confirmation as confirmation
+    import household.state_confirmation_writer as confirmation
     state=Publication().state()
     def unavailable(*a,**kw):raise OSError('synthetic confirmation disk failure')
     monkeypatch.setattr(confirmation,'confirm_committed_state',unavailable)
@@ -75,7 +75,7 @@ def test_changed_confirmation_or_archived_state_is_refused(tmp_path,damage):
 
 
 def test_confirmation_quota_refusal_preserves_existing_scientific_bytes(tmp_path):
-    from household.state_confirmation import confirm_committed_state
+    from household.state_confirmation_writer import confirm_committed_state
     state=Publication().state();publish_household_state(state,store=tmp_path,expected_current_id=None,guard=lambda:None)
     before={str(p):p.read_bytes() for p in tmp_path.rglob('*') if p.is_file()}
     with pytest.raises(ValueError,match='budget'):

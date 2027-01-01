@@ -74,7 +74,7 @@ class ThermalComponentTrajectory:
             evidence_class=self.evidence_class,uses_pv_electrical_correction=False,physical_calibration_qualified=False,automatic_actuation=False)
 
 
-def build_trajectory(*,forcing,positions,start,end,horizon_profile,policy,force_total_only=False):
+def build_trajectory(*,forcing,positions,start,end,horizon_profile,policy,force_total_only=False,solar=None,guard=lambda:None):
     from bisect import bisect_left
     from household_pv_components import project_window_components,_point
     if (policy.get('schema')!='earthship-thermal-solar-experiment-policy/v1' or
@@ -82,7 +82,7 @@ def build_trajectory(*,forcing,positions,start,end,horizon_profile,policy,force_
             not finite(policy.get('nominal_shade_rejection_fraction')) or not 0<=policy['nominal_shade_rejection_fraction']<=1):
         raise ValueError('explicit non-proxy thermal solar experiment policy required')
     projection=project_window_components(array=REFERENCE_ARRAY,forecast=forcing,positions=positions,start=start,end=end,
-        timezone_name=forcing['site']['timezone'],horizon_profile=horizon_profile,force_total_only=force_total_only)
+        timezone_name=forcing['site']['timezone'],horizon_profile=horizon_profile,force_total_only=force_total_only,solar=solar,guard=guard)
     times=[instant(r['at']) for r in forcing['rows']];position_times=[instant(r['at']) for r in positions];rows=[]
     for row in projection['segments']:
         left,right=map(instant,(row['start'],row['end']));point=positions[bisect_left(position_times,right)]
@@ -94,10 +94,10 @@ def build_trajectory(*,forcing,positions,start,end,horizon_profile,policy,force_
         identity(policy),policy['nominal_shade_rejection_fraction'],projection['evidence_class'])
 
 
-def component_features(*,forcing,positions,origin_state,origin,horizon_hours,horizon_profile,policy,force_total_only=False):
+def component_features(*,forcing,positions,origin_state,origin,horizon_hours,horizon_profile,policy,force_total_only=False,solar=None,guard=lambda:None):
     if type(horizon_hours) is not int or horizon_hours not in policy['horizons_hours']:raise ValueError('declared thermal response horizon required')
     end=utc(origin)+timedelta(hours=horizon_hours)
-    trajectory=build_trajectory(forcing=forcing,positions=positions,start=origin,end=end,horizon_profile=horizon_profile,policy=policy,force_total_only=force_total_only)
+    trajectory=build_trajectory(forcing=forcing,positions=positions,start=origin,end=end,horizon_profile=horizon_profile,policy=policy,force_total_only=force_total_only,solar=solar,guard=guard)
     return trajectory.features(origin_state=origin_state,start=origin,end=end)
 
 

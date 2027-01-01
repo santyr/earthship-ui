@@ -1,6 +1,4 @@
 """Actual publication-format inventory and optimistic race/custody refusals."""
-from pathlib import Path
-from copy import deepcopy
 from hashlib import sha256
 import os
 import pytest
@@ -164,3 +162,40 @@ def test_opened_descriptor_must_match_path_snapshot_even_if_path_was_restored(st
         return original(path,maximum)
     monkeypatch.setattr(api,'_private_file',replaced_then_restored)
     with pytest.raises(ValueError,match='changed'):api.capture(root)
+
+
+def retain_archive_fixture(store, value):
+    from household.weather_blob_storage import _pack
+    directory = store / 'weather-blobs'
+    directory.mkdir(mode=0o700, exist_ok=True)
+    data = canonical(value)
+    pin = sha256(data).hexdigest()
+    path = directory / (pin + '.json')
+    write(path, canonical(dict(schema='earthship-weather-original-blob/v1',
+                               bytes_sha256=pin, uncompressed_bytes=len(data), gzip_base64=_pack(data))))
+    return path
+
+
+@pytest.mark.parametrize(('schema', 'reason'), [
+    ('earthship-independent-forecast-preparation/v5', 'original forecast preparation fields differ'),
+    ('earthship-independent-forecast-preparation/v999', 'supported independent forecast original required'),
+])
+def test_unreadable_forecast_dependencies_stop_inventory(store, schema, reason):
+    root, _, _ = store
+    # An intact wrapper and preparation digest cannot make unknown inputs optional.
+    known = retain_archive_fixture(root, dict(schema='test-weather-input/v1'))
+    value = dict(schema=schema, input_retention={'blob_sha256': known.stem}, unknown_inputs=['1' * 64],
+                 weather=None, source_qualification={'qualification_id': '2' * 64})
+    value['preparation_id'] = identity(value)
+    path = retain_archive_fixture(root, value)
+    before = path.read_bytes()
+    with pytest.raises(ValueError, match=f'^{reason}$'):
+        capture(root)
+    assert path.read_bytes() == before
+
+
+def test_ordinary_weather_blob_is_still_opaque(store):
+    root, _, _ = store
+    path = retain_archive_fixture(root, dict(schema='private-weather-data/v1', field='opaque'))
+    row, = [r for r in capture(root)['objects'] if r['path'] == 'weather-blobs/' + path.name]
+    assert row['required_paths'] == []

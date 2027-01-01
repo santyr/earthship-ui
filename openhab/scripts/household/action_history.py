@@ -214,7 +214,10 @@ def reference_shade_observation(event,*,store,guard):
     from .advice.shade_state import validate_event
     from .codec import identity
     e=validate_event(event)
-    qualified=e['quality']=='qualified' and e['feedback_basis']=='independent_position'
+    # This history key supplies an exposure held until expiry. A moving
+    # observation remains in the native journal, never a settled endpoint.
+    qualified=(e['quality']=='qualified' and e['feedback_basis']=='independent_position'
+               and e['movement']=='stopped')
     fact=dict(schema='earthship-household-history-fact/v1',key=shade_position_key(e['shade_id']),
       kind='measurement',value=e['position_open_pct'] if qualified else None,reason=None if qualified else 'physical_position_unqualified',
       unit='percent',event_at=e['observed_at'],available_at=e['available_at'],valid_until=e['valid_until'],epoch=e['epoch'],source_ref=e['event_sha256'])

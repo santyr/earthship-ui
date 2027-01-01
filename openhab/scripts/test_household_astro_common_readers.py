@@ -46,6 +46,7 @@ from hashlib import sha256
 sys.path[:0]=[sys.argv[1],sys.argv[5]]
 import household.weather_originals as originals
 import household.thermal_inputs as thermal
+import household.frozen_thermal as capsule
 from household.codec import canonical
 from household.shared_energy_origin import read_shared_energy_origin
 # Reproduce the existing fixture's explicitly historical filesystem clock;
@@ -54,8 +55,8 @@ signature=originals._input_blob_signature
 def modeled_signature(path):
     row=signature(path);row[-2:]=[int(sys.argv[4])]*2;return row
 originals._input_blob_signature=modeled_signature
-thermal_signature=thermal._signature
-thermal._signature=lambda path:thermal_signature(path)[:3]+[0,0]
+thermal_signature=capsule.source_signature
+capsule.source_signature=lambda path:thermal_signature(path)[:3]+[0,0]
 def forbidden(*args,**kwargs):raise AssertionError('reader acquisition or inference forbidden')
 import urllib.request
 import weather_learning.production_forecast as production

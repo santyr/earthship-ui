@@ -42,6 +42,34 @@ def retained_geometry_reads():
 FORECAST_INTAKE_FIELDS=set('schema inputs_id native_forecast captured_at handoff input_snapshot weather_retention component_selection geometry automatic_actuation'.split())
 
 
+class QualifiedForecastIntake:
+    """Consumer-created source qualification, never a caller-supplied boolean."""
+    __slots__=('_frozen','_reference','_source_check','_full_check','_evidence','_store','_input_bindings')
+    def __init__(self,*a,**kw):raise TypeError('only the source consumer can qualify forecast intake')
+    def __setattr__(self,*a):raise AttributeError('immutable source qualification')
+
+    @property
+    def frozen(self):return self._frozen
+
+    @property
+    def reference(self):
+        return loads(self._reference)
+
+    def evidence(self):
+        return loads(self._evidence)
+
+    def verify_source(self):
+        from .weather_originals import _input_blob_signature
+        self._source_check()
+        for path,signature in self._input_bindings:
+            if tuple(_input_blob_signature(path))!=signature:
+                raise ValueError('qualified pre-issue inputs changed')
+        return True
+
+    def verify(self):
+        self._full_check();return self.verify_source()
+
+
 @dataclass(frozen=True)
 class FrozenForecastIntake:
     """Pre-issue originals, not permission to skip original decoder admission.
@@ -139,7 +167,7 @@ class FrozenForecastIntake:
     def to_dict(self):return loads(self.content)
 
     def validate_weather(self,weather):
-        from .cycle_weather import FrozenWeatherInputs
+        from .frozen_weather import FrozenWeatherInputs
         if self.to_dict()['weather_retention'] is None:
             if weather is not None:raise ValueError('weather selection absent from original intake')
             if self.to_dict()['geometry'] is not None:self.positions()
@@ -203,7 +231,7 @@ class FrozenForecastIntake:
         value=self.to_dict();geometry=value.get('extended_geometry') if extended else value['geometry']
         if geometry is None:return None
         if value['weather_retention'] is not None:
-            from .cycle_weather import FrozenWeatherInputs
+            from .frozen_weather import FrozenWeatherInputs
             if (not isinstance(weather,FrozenWeatherInputs) or weather.to_dict()['inputs_id']!=value['weather_retention']['inputs_id'] or
                     weather.to_dict()['native_forecast']['forecast_sha256']!=value['native_forecast']['forecast_sha256']):
                 raise ValueError('original frozen weather parent required for geometry')

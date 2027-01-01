@@ -90,7 +90,7 @@ def test_selected_weather_restores_original_verification_context_without_inferen
     monkeypatch.setattr(forecasts,'load_native_forecast',forbidden)
     monkeypatch.setattr(base.archive,'read',forbidden);monkeypatch.setattr(base.archive,'eligible_snapshot',forbidden)
     monkeypatch.setattr('weather_learning.production_selection.prepare_production_forecast',forbidden)
-    monkeypatch.setattr('household.cycle_weather.prepare_production_forecast',forbidden)
+    monkeypatch.setattr('household.weather_selection.prepare_production_forecast',forbidden)
     fresh=session();result=run(fresh)
     assert result['independent_forecast_preparation']['status']=='published' and result['models_executed'] is False
     restored=fresh._selections['weather_owner']

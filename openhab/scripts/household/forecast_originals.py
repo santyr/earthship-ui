@@ -9,13 +9,12 @@ from hashlib import sha256
 from .codec import canonical,loads,identity
 from .state_fields import clock,DIGEST
 
-SCHEMA='earthship-independent-forecast-preparation/v1'
-SCHEMA_V2='earthship-independent-forecast-preparation/v2'
-SCHEMA_V3='earthship-independent-forecast-preparation/v3'
-SCHEMA_V4='earthship-independent-forecast-preparation/v4'
+from . import preparation_contract as contract
+
+SCHEMA, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5 = contract.VERSIONS
+FIELDS = contract.FIELDS
 STATUS='forecast_original'
 MAX_BYTES=16*1024**2
-FIELDS=set('schema inputs_id input_retention source_qualification runtime_manifest prepared_at energy_snapshot energy weather weather_evidence_id weather_status automatic_actuation preparation_id'.split())
 QUALIFICATION_FIELDS=set('schema inputs_id input_retention handoff_id source_receipt_sha256 decoded_snapshot_id runtime_manifest qualified_at original_replay automatic_actuation qualification_id'.split())
 
 
@@ -34,20 +33,18 @@ def _validate_original(value,frozen,*,store=None,thermal_inputs=None,weather_inp
     from .energy_source_snapshot import bind_independent_energy_snapshot
     from .energy_configuration import PreparedEnergyConfiguration
     from .state_cycle import bundle_from_independent_energy
-    fields=FIELDS|({'thermal','thermal_status'} if isinstance(value,dict) and value.get('schema') in (SCHEMA_V2,SCHEMA_V3,SCHEMA_V4) else set())
-    if isinstance(value,dict) and value.get('schema') in (SCHEMA_V3,SCHEMA_V4):fields|={'extended_pv','extended_pv_status'}
-    if isinstance(value,dict) and value.get('schema')==SCHEMA_V4:fields|={'projection_contract'}
-    if (not isinstance(value,dict) or set(value)!=fields or value['schema'] not in (SCHEMA,SCHEMA_V2,SCHEMA_V3,SCHEMA_V4) or
+    fields = contract.fields_for(value)
+    if (set(value)!=fields or
             value['automatic_actuation'] is not False or len(canonical(value))>MAX_BYTES or
             value['preparation_id']!=identity({k:v for k,v in value.items() if k!='preparation_id'}) or
             not isinstance(frozen,FrozenForecastIntake)):
         raise ValueError('closed original independent preparation required')
-    if value['schema']==SCHEMA_V4:
+    if 'projection_contract' in fields:
         from .state_cycle import THERMAL_FORCING_PROJECTION
         if value['projection_contract']!=THERMAL_FORCING_PROJECTION:raise ValueError('original forcing projection contract differs')
     data=frozen.to_dict();source=data['handoff']['sources'];q=value['source_qualification']
-    if ((value['schema'] in (SCHEMA_V2,SCHEMA_V3,SCHEMA_V4))!=(data['schema'] in ('earthship-frozen-forecast-intake/v2','earthship-frozen-forecast-intake/v3')) or
-            value['schema'] in (SCHEMA_V3,SCHEMA_V4) and data['schema']!='earthship-frozen-forecast-intake/v3'):
+    if (('thermal' in fields)!=(data['schema'] in ('earthship-frozen-forecast-intake/v2','earthship-frozen-forecast-intake/v3')) or
+            'extended_pv' in fields and data['schema']!='earthship-frozen-forecast-intake/v3'):
         raise ValueError('original input and numerical preparation versions differ')
     runtime=value['runtime_manifest']
     if (not isinstance(runtime,dict) or not 1<=len(runtime)<=4096 or
@@ -85,7 +82,7 @@ def _validate_original(value,frozen,*,store=None,thermal_inputs=None,weather_inp
             weather is not None and not DIGEST.fullmatch(value['weather_evidence_id'])):
         raise ValueError('original weather preparation status differs')
     thermal=value.get('thermal');thermal_status=value.get('thermal_status')
-    if value['schema'] in (SCHEMA_V2,SCHEMA_V3,SCHEMA_V4):
+    if 'thermal' in fields:
         from .weather_originals import read_thermal_inputs,read_weather_inputs
         if (not isinstance(thermal_status,dict) or set(thermal_status)!={'attempted','available','reason'} or
                 type(thermal_status['attempted']) is not bool or type(thermal_status['available']) is not bool or
@@ -110,7 +107,7 @@ def _validate_original(value,frozen,*,store=None,thermal_inputs=None,weather_inp
             if not clock(q['qualified_at'])<=clock(thermal['capture']['published_at'])<=clock(thermal['computed_at'])<=clock(value['prepared_at']):
                 raise ValueError('original thermal qualification/completion chronology differs')
     extension=value.get('extended_pv');extension_status=value.get('extended_pv_status')
-    if value['schema'] in (SCHEMA_V3,SCHEMA_V4):
+    if 'extended_pv' in fields:
         if (not isinstance(extension_status,dict) or set(extension_status)!={'available','reason'} or
                 type(extension_status['available']) is not bool or extension_status['available']!=(extension is not None) or
                 extension_status['available']!=(extension_status['reason'] is None)):
@@ -125,7 +122,8 @@ def _validate_original(value,frozen,*,store=None,thermal_inputs=None,weather_inp
             if clock(extension['output']['computed_at'])>clock(value['prepared_at']):raise ValueError('independent extension completed after root preparation')
     bundle=bundle_from_independent_energy(snapshot=data['input_snapshot'],energy_snapshot=snapshot,energy=energy,
         available_at=value['prepared_at'],weather_view=weather,thermal=thermal,thermal_status=thermal_status,
-        extended_pv=extension,extended_pv_status=extension_status,projection_contract=value.get('projection_contract'))
+        extended_pv=extension,extended_pv_status=extension_status,projection_contract=value.get('projection_contract'), sunlight=value.get('sunlight'),
+        expect_sunlight='sunlight' in fields)
     return bundle
 
 
@@ -238,7 +236,7 @@ def replay_original(value,frozen,*,weather_evidence=None,weather_inputs=None,the
     from .forecast_graph import ForecastOpportunity
     from household_component_energy import project_independent_inputs
     from .weather_originals import replay_weather_original
-    from .cycle_weather import FrozenWeatherInputs
+    from .frozen_weather import FrozenWeatherInputs
     validate_original(value,frozen,store=store,thermal_inputs=thermal_inputs,weather_inputs=weather_inputs);guard()
     if value['runtime_manifest']!=runtime_manifest():raise ValueError('original independent runtime required for cold replay')
     data=frozen.to_dict();source=data['handoff']['sources'];original=value['energy']
@@ -263,6 +261,11 @@ def replay_original(value,frozen,*,weather_evidence=None,weather_inputs=None,the
     metadata={'receipt_sha256','numerical_completed_at'}
     if canonical({k:v for k,v in actual.items() if k not in metadata})!=canonical({k:v for k,v in original.items() if k not in metadata}):
         raise ValueError('original independent energy numerical replay differs')
+    if value.get('sunlight') is not None:
+        from .solar_selection import prepare
+        light = value['sunlight']
+        if not owner or canonical(prepare(owner.solar, actual, light['configuration'], guard=guard)) != canonical(light):
+            raise ValueError('original site resource or solar heat replay differs')
     if value['weather'] is not None:
         if weather_evidence is None or weather_evidence['evidence_id']!=value['weather_evidence_id']:
             raise ValueError('original selected weather evidence required for replay')

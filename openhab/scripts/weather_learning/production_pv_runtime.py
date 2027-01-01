@@ -10,6 +10,8 @@ from .evidence import utc
 from .production_model_admission import _authorization
 from .production_pv import load_calibration,project_calibrated,source_manifest,MAX_BYTES
 from household_pv_components import project_window_components
+from household.solar_resource import SolarResource
+from household.forecast_graph import NumericalCache
 
 ROOT=Path(__file__).resolve().parents[3]
 FIELDS={'schema','model_path','model_file_sha256','calibration_sha256','measurement_cohort_sha256','system_path','horizon_path','power_policy_path','runtime_sha256','authorization_policy_sha256','parallel_shadow_required','automatic_actuation'}
@@ -31,6 +33,8 @@ def runtime_manifest():
         'openhab/scripts/household/state_sources.py','openhab/scripts/household/state_fields.py',
         'openhab/scripts/household/native_selection_reader.py',
         'openhab/scripts/household/energy_source_snapshot.py','openhab/scripts/household/weather_originals.py',
+        'openhab/scripts/household/preparation_contract.py','openhab/scripts/household/solar_selection.py',
+        'openhab/scripts/household/solar_receivers.py','openhab/scripts/household/glazing.py',
         'openhab/scripts/household/forecast_originals.py','openhab/scripts/household/state_publication.py',
         'openhab/scripts/household/state_cycle.py',
         'openhab/scripts/household/state_confirmation.py',
@@ -105,7 +109,7 @@ class ComponentOwner:
         self.model_path=resolver(p['model_path']);self.model_raw=reader(self.model_path,MAX_BYTES);body=json.loads(self.model_raw)
         if sha256(self.model_raw).hexdigest()!=p['model_file_sha256'] or body['calibration_sha256']!=p['calibration_sha256'] or body['authorization_policy_sha256']!=p['authorization_policy_sha256']:
             raise ValueError('unchanged explicitly selected component fit required')
-        self.model=load_calibration(body,at=instant(body['ready_at']));self.body=self.model.to_dict();self.context=self.body['context'];self._used=False;self._origin=None;self.numerical_cache={};self._verification_refusal=None
+        self.model=load_calibration(body,at=instant(body['ready_at']));self.body=self.model.to_dict();self.context=self.body['context'];self._used=False;self._origin=None;self.numerical_cache=NumericalCache();self._verification_refusal=None
         self.configurations={}
         for field,pin,limit in (('system_path','system_sha256',16384),('horizon_path','horizon_sha256',16384),('power_policy_path','power_policy_sha256',65536)):
             path=resolver(p[field]);raw=reader(path,limit,source=True)
@@ -113,6 +117,11 @@ class ComponentOwner:
             self.configurations[field]=(path,raw,limit)
         if p['measurement_cohort_sha256']!=self.context['measurement_cohort_sha256']:raise ValueError('original measured-power cohort required')
         self.verify()
+
+    @property
+    def solar(self):
+        # The publication owner binds its aggregate cache after selection.
+        return SolarResource.for_cache(self.numerical_cache)
 
     def verify(self):
         # A refusal inside a numerical callback must survive a later guard
@@ -153,7 +162,7 @@ class ComponentOwner:
         if reason is None:
             prepared=project_calibrated(self.model,forecast=forecast,positions=positions,system_raw=system,horizon_raw=horizon,
                 measurement_cohort_sha256=self.profile['measurement_cohort_sha256'],power_policy_sha256=self.context['power_policy_sha256'],
-                start=start,end=end,authorize=self.authorize)
+                start=start,end=end,authorize=self.authorize,solar=self.solar,guard=self.guard)
             raw=prepared['raw_projection'];projection=prepared['calibrated_projection'];self._used|=projection['calibrated_segments']>0
         else:
             from .native_forecast import validate_native_forecast
@@ -161,7 +170,8 @@ class ComponentOwner:
             forecast=validate_native_forecast(forecast)
             if forecast['schema']!=SCHEMA:raise ValueError('actual native component source required for raw fallback')
             raw=project_window_components(array=json.loads(system)['array'],forecast=forecast,positions=positions,start=start,end=end,
-                timezone_name=forecast['site']['timezone'],horizon_profile=json.loads(horizon)['profile'])
+                timezone_name=forecast['site']['timezone'],horizon_profile=json.loads(horizon)['profile'],
+                solar=self.solar,guard=self.guard)
             projection=dict(raw);projection.pop('projection_sha256')
             projection.update(calibration_scope='none',calibrated_segments=0,raw_fallback_segments=len(raw['segments']))
             projection['projection_sha256']=identity(projection)

@@ -31,7 +31,8 @@ def restore_recorded_inputs(value,*,expected_inputs_id):
     from .state_contracts import validate_household_state
     from .state_confirmation import _matches
     from .source_handoff import FrozenForecastIntake
-    from .forecast_originals import FIELDS as PREP_FIELDS,QUALIFICATION_FIELDS
+    from .forecast_originals import QUALIFICATION_FIELDS
+    from .preparation_contract import fields_for
     from .energy_configuration import PreparedEnergyConfiguration
     from .energy_source_snapshot import bind_independent_energy_snapshot
     from .weather_originals import _validate_input_retention
@@ -58,12 +59,8 @@ def restore_recorded_inputs(value,*,expected_inputs_id):
             or ref['confirmation_id']!=value['confirmation']['confirmation_id']
             or ref['preparation_blob']!=bundle['selection_id'] or ref['preparation_blob']!=sha256(canonical(p)).hexdigest()):
         raise ValueError('original recorded confirmation, clocks or preparation differ')
-    fields=set(PREP_FIELDS)
-    if p.get('schema') in ('earthship-independent-forecast-preparation/v2','earthship-independent-forecast-preparation/v3','earthship-independent-forecast-preparation/v4'):fields|={'thermal','thermal_status'}
-    if p.get('schema') in ('earthship-independent-forecast-preparation/v3','earthship-independent-forecast-preparation/v4'):fields|={'extended_pv','extended_pv_status'}
-    if p.get('schema')=='earthship-independent-forecast-preparation/v4':fields|={'projection_contract'}
-    if (p.get('schema') not in tuple('earthship-independent-forecast-preparation/v'+str(i) for i in range(1,5))
-            or set(p)!=fields or p['preparation_id']!=identity({k:v for k,v in p.items() if k!='preparation_id'})
+    fields = fields_for(p)
+    if (set(p)!=fields or p['preparation_id']!=identity({k:v for k,v in p.items() if k!='preparation_id'})
             or ref['preparation_id']!=p['preparation_id'] or ref['inputs_id']!=p['inputs_id']
             or p['inputs_id']!=data['inputs_id'] or p['automatic_actuation'] is not False):
         raise ValueError('original recorded numerical preparation differs')
@@ -89,7 +86,8 @@ def restore_recorded_inputs(value,*,expected_inputs_id):
         raise ValueError('original recorded energy interpretation or initial state differs')
     projected=bundle_from_independent_energy(snapshot=data['input_snapshot'],energy_snapshot=snapshot,energy=energy,
         available_at=p['prepared_at'],weather_view=p['weather'],thermal=p.get('thermal'),thermal_status=p.get('thermal_status'),
-        extended_pv=p.get('extended_pv'),extended_pv_status=p.get('extended_pv_status'),projection_contract=p.get('projection_contract'))
+        extended_pv=p.get('extended_pv'),extended_pv_status=p.get('extended_pv_status'),projection_contract=p.get('projection_contract'),
+        sunlight=p.get('sunlight'), expect_sunlight='sunlight' in fields)
     projected.pop('bundle_id');projected['selection_id']=ref['preparation_blob']
     projected['component_status']['forecast_original']=dict(available=True,reason=None)
     if seal_bundle(projected)!=bundle:

@@ -98,7 +98,7 @@ def transition(*,store,phase,frozen,reference,runtime_manifest,clock_now,guard,m
     lock, after numerical/weather originals and the candidate object exist.
     """
     from .weather_originals import read_forecast_inputs,archive_size,retain_under_lock
-    from .state_publication import _write
+    from .state_storage import write_exclusive as _write
     if type(maximum_store_bytes) is not int or not 1<=maximum_store_bytes<=MAX_ARCHIVE_BYTES:raise ValueError('bounded state retention budget required')
     root=Path(store);root.mkdir(mode=0o700,parents=True,exist_ok=True);_directory(root)
     fd=None
@@ -126,7 +126,7 @@ def transition(*,store,phase,frozen,reference,runtime_manifest,clock_now,guard,m
             if order.index(phase)!=order.index(prior['phase'])+1:raise ValueError('monotonic forecast phase required')
             if phase=='prepared' and physical_state_id!=prior['physical_state_id']:
                 from .observation_originals import verify_observation_successors
-                from .state_publication import read_current
+                from .state_pointer import read_current
                 current=read_current(root)
                 if (current is None or current['state_id']!=physical_state_id or candidate_state is None
                         or candidate_state['previous_state_id']!=physical_state_id):
@@ -288,7 +288,7 @@ def mark_capture_ready(*,store,document,clock_now,guard,maximum_store_bytes):
     and publication never create another capture wakeup or renew any clock.
     """
     from .weather_originals import archive_size
-    from .state_publication import _write
+    from .state_storage import write_exclusive as _write
     if type(maximum_store_bytes) is not int or not 1<=maximum_store_bytes<=MAX_ARCHIVE_BYTES:
         raise ValueError('bounded state retention budget required')
     root=Path(store);_directory(root)

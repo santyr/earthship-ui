@@ -5,7 +5,7 @@ import json
 
 import pytest
 
-from household.codec import identity
+from household.codec import canonical, identity
 from household.load_conditioned_outcomes import diagnose_load_error
 from household.multiday_outcomes import outcome_runtime_manifest
 from household.state_history import HistoryStore
@@ -34,7 +34,7 @@ def diagnose(args, sealed):
         **{k: args[k] for k in ('candidate', 'state', 'load_source', 'forecast_runtime_id')})
 
 
-def test_advice_response_keeps_issued_error_and_separate_load_diagnostic(tmp_path):
+def test_advice_response_keeps_issued_error_and_separate_load_diagnostic(tmp_path,record_property):
     args = setup(hours=6)
     candidate = deepcopy(args['candidate'])
     advice = dict(candidate_id=candidate['candidate_id'], action='defer_discretionary_use',
@@ -71,6 +71,9 @@ def test_advice_response_keeps_issued_error_and_separate_load_diagnostic(tmp_pat
     assert old == event and correction['supersedes_event_id'] == event['event_id']
     assert diagnose(args, sealed) == result
     assert sealed == before and args['candidate'] == candidate
+    record_property('story_J',canonical(dict(issue=candidate,proposal=advice,entry=event,correction=correction,
+                    original=before['output']['by_horizon']['6'],diagnostic=row,score_id=result['score_id'],
+                    causal_effect=result['causal_benefit_qualified'])).decode())
 
 
 def test_equal_load_reproduces_original_and_partial_hour_is_not_extrapolated():

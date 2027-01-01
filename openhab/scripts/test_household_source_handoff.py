@@ -119,7 +119,7 @@ def test_source_only_publication_no_forecast_and_no_duplicate_state(tmp_path,mon
 
 
 def test_source_only_confirmation_failure_reports_published_state(tmp_path,monkeypatch):
-    import household.state_confirmation as confirmation
+    import household.state_confirmation_writer as confirmation
     def refuse(*a,**kw):raise OSError('simulated marker retention failure')
     monkeypatch.setattr(confirmation,'confirm_committed_state',refuse)
     v=packet(tmp_path);consumer,args=consume_args(tmp_path,monkeypatch,v)
@@ -559,7 +559,7 @@ def test_outcome_offer_only_after_forecast_delivery(tmp_path,monkeypatch,deliver
 
 def test_score_offer_refusal_keeps_original_physical_publication(tmp_path,monkeypatch):
     from household import action_history, state_outcome_selection
-    from household.state_outcome_checkpoint import OutcomeUpdate
+    from household.state_outcome_store import OutcomeUpdate
     from household.state_publication import read_current
     from test_household_state_outcome_checkpoint import report
 

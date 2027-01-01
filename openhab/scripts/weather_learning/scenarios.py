@@ -74,7 +74,7 @@ def stress_cases(*,forcing,policy):
     return tuple(ScenarioForcing(canonical(_compile(forcing,recipe,policy))) for recipe in policy['stress_cases'])
 
 
-def _thermal(scenario,context,*,positions,horizon_profile,guard=lambda:None):
+def _thermal(scenario,context,*,positions,horizon_profile,solar,guard=lambda:None):
     if context is None:return dict(status='unavailable',reason='compatible_component_response_model_not_supplied',indoor_air_f=None,north_wall_f=None)
     from .retained_scenarios import RetainedNativeContext,restore_retained_context,project_retained_scenario,SCHEMA as RETAINED_SCHEMA
     if isinstance(context,dict) and context.get('schema')==RETAINED_SCHEMA:context=restore_retained_context(context,guard=guard)
@@ -87,7 +87,7 @@ def _thermal(scenario,context,*,positions,horizon_profile,guard=lambda:None):
     if (not isinstance(context,dict) or set(context)!=fields or context['schema']!='earthship-component-thermal-scenario-context/v1' or
             instant(context['available_at'])>instant(v['origin']) or instant(context['model']['fitted_at'])>instant(context['available_at']) or
             context['model']['method']!=METHODS[False]):raise ValueError('issue-available separate component response model required')
-    feature=component_features(forcing=scenario,positions=positions,origin_state=context['origin_state'],origin=instant(v['origin']),horizon_hours=v['horizon_hours'],horizon_profile=horizon_profile,policy=context['policy'])
+    feature=component_features(forcing=scenario,positions=positions,origin_state=context['origin_state'],origin=instant(v['origin']),horizon_hours=v['horizon_hours'],horizon_profile=horizon_profile,policy=context['policy'],solar=solar,guard=guard)
     prediction=predict_response(context['model'],features=feature['features'],origin_air_f=context['origin_state']['air_f'],policy=context['policy'])
     return dict(status='unqualified_component_response' if prediction is not None else 'unavailable',reason=None if prediction is not None else 'response_outside_model_domain',indoor_air_f=prediction,north_wall_f=None,north_wall_reason='component_response_has_no_wall_target',model_sha256=context['model']['model_sha256'],features=feature,uses_legacy_proxy_coefficients=False)
 
@@ -95,10 +95,12 @@ def _thermal(scenario,context,*,positions,horizon_profile,guard=lambda:None):
 def propagate(scenario,*,positions,array,horizon_profile,initial_soc_pct,nominal_bank_kwh,load_ac_w,thermal_context,guard=lambda:None):
     from household_pv_components import project_window_components
     from household_pv_model import simulate_storage
+    from household.solar_resource import SolarResource
+    solar = SolarResource()
     v=validate_scenario(scenario);origin=instant(v['origin']);guard()
-    pv=project_window_components(array=array,forecast=scenario,positions=positions,start=origin,end=origin+timedelta(hours=v['horizon_hours']),timezone_name=v['site']['timezone'],horizon_profile=horizon_profile)
+    pv=project_window_components(array=array,forecast=scenario,positions=positions,start=origin,end=origin+timedelta(hours=v['horizon_hours']),timezone_name=v['site']['timezone'],horizon_profile=horizon_profile,solar=solar,guard=guard)
     guard();storage=simulate_storage(steps=pv['steps'],initial_soc_pct=initial_soc_pct,nominal_bank_kwh=nominal_bank_kwh,load_ac_w=load_ac_w)
-    thermal=_thermal(scenario,thermal_context,positions=positions,horizon_profile=horizon_profile,guard=guard);guard()
+    thermal=_thermal(scenario,thermal_context,positions=positions,horizon_profile=horizon_profile,solar=solar,guard=guard);guard()
     from .native_scenarios import NativeScenarioContext
     from .retained_scenarios import RetainedNativeContext
     original_context=thermal_context.to_dict() if type(thermal_context) in (NativeScenarioContext,RetainedNativeContext) else thermal_context

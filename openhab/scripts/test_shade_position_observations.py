@@ -98,13 +98,16 @@ def test_invalid_observations_do_not_enter_history(damage):
     with pytest.raises(ValueError):api().normalize_event(m,p)
 
 
-@pytest.mark.parametrize('basis,position,expected', [
-    ('independent_position', None, None),
-    ('controller_estimate', 70., None),
-    ('travel_time_estimate', 70., None),
-    ('independent_position', 70., 30.),
+@pytest.mark.parametrize('basis,position,movement,expected', [
+    ('independent_position', None, 'stopped', None),
+    ('controller_estimate', 70., 'stopped', None),
+    ('travel_time_estimate', 70., 'stopped', None),
+    ('independent_position', 70., 'opening', None),
+    ('independent_position', 70., 'closing', None),
+    ('independent_position', 70., 'unknown', None),
+    ('independent_position', 70., 'stopped', 30.),
 ])
-def test_shade_feedback_through_history_and_candidate_features(tmp_path, basis, position, expected):
+def test_shade_feedback_through_history_and_candidate_features(tmp_path, basis, position, movement, expected):
     from household.action_history import reference_shade_observation, shade_position_key
     from household.state_history import HistoryStore
     from household.thermal_action_features import UNITS, build_action_candidate_features
@@ -113,7 +116,7 @@ def test_shade_feedback_through_history_and_candidate_features(tmp_path, basis, 
     available = NOW + timedelta(seconds=10)
     source = dict(mapping(), feedback_basis=basis)
     row = api().normalize_event(source, packet(
-        position=position, native_target=0., available_at=available.isoformat()))
+        position=position, movement=movement, native_target=0., available_at=available.isoformat()))
     reference_shade_observation(row, store=store, guard=lambda: None)
     key = shade_position_key(source['shade_id'])
     spec = dict(feature_id='shade_open', version='v2', key=key, unit='percent',

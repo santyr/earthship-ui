@@ -45,6 +45,11 @@ def test_shared_outcomes_preserve_real_predictions_units_and_replay(energy_case,
     assert score['output']['by_horizon']['6']['soc']['status']=='not_mature'
     assert score['output']['automatic_actuation'] is False and score['output']['causal_benefit_qualified'] is False
     assert replay_shared_outcomes(score,store=c.c.store,guard=lambda:None)==score
+    wrong = deepcopy(score)
+    del wrong['runtime_manifest']['openhab/scripts/household/state_pointer.py']
+    wrong['receipt_sha256'] = identity({k:v for k,v in wrong.items() if k!='receipt_sha256'})
+    with pytest.raises(ValueError, match='original shared scoring runtime'):
+        replay_shared_outcomes(wrong, store=c.c.store, guard=lambda:None)
     assert before=={str(p):p.read_bytes() for p in c.c.store.rglob('*') if p.is_file()}
 
 

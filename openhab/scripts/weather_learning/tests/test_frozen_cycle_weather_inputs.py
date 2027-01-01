@@ -341,26 +341,26 @@ def test_freeze_cannot_complete_after_issue_even_if_selection_started_before(cyc
 
 
 def test_original_provider_rederivation_reused_only_for_identical_scoped_bytes(cycle,monkeypatch):
-    import household.cycle_weather as api
-    from household.cycle_weather import retained_weather_projections
+    import household.frozen_weather as api
+    from household.frozen_weather import retained_weather_projections
     frozen=cycle.owner.capture_inputs(**cycle.arguments);value=frozen.to_dict();calls=[]
     original=api._rederive_frozen_provider
     def observed(body):calls.append(True);return original(body)
     monkeypatch.setattr(api,'_rederive_frozen_provider',observed)
     with retained_weather_projections():
-        first=api._frozen_provider(value).to_dict()
-        changed=api._frozen_provider(value).to_dict();changed['hours'].clear()
-        with retained_weather_projections():assert api._frozen_provider(value).to_dict()==first
+        first=api.frozen_provider(value).to_dict()
+        changed=api.frozen_provider(value).to_dict();changed['hours'].clear()
+        with retained_weather_projections():assert api.frozen_provider(value).to_dict()==first
         assert len(calls)==1
         damaged=frozen.to_dict();damaged['provider']['near_term']['hours'][0]['cloud_pct']=99
         near=damaged['provider']['near_term'];near['provider_snapshot_sha256']=identity({k:v for k,v in near.items() if k!='provider_snapshot_sha256'})
         damaged['provider']['provider_snapshot_sha256']=identity({k:v for k,v in damaged['provider'].items() if k!='provider_snapshot_sha256'})
-        with pytest.raises(ValueError):api._frozen_provider(damaged)
+        with pytest.raises(ValueError):api.frozen_provider(damaged)
     assert cycle.calls==[]
-    api._frozen_provider(value)
+    api.frozen_provider(value)
     assert len(calls)==3
 def test_three_origin_projection_slots_keep_byte_bound_and_scope_cleanup(monkeypatch):
-    from household import cycle_weather as api
+    from household import frozen_weather as api
     monkeypatch.setattr(api,'FROZEN_MAX_BYTES',100)
     with pytest.raises(RuntimeError):
         with api.retained_weather_projections():
@@ -389,7 +389,7 @@ def test_restored_packet_has_one_complete_native_validation_per_distinct_weather
     """A selected provider must still reconstruct the source, including on cache misses."""
     from hashlib import sha256
     from astro_serving_fixtures import astro_source
-    from household.cycle_weather import _frozen_provider,retained_weather_projections
+    from household.frozen_weather import frozen_provider,retained_weather_projections
     from weather_learning import native_forecast,selected_publication
     frozen=cycle.owner.capture_inputs(**cycle.arguments,astro_source=astro_source(NOW))
     body=frozen.to_dict()
@@ -403,7 +403,7 @@ def test_restored_packet_has_one_complete_native_validation_per_distinct_weather
     with retained_weather_projections():
         restored=FrozenWeatherInputs(frozen.content)
         assert restored.to_dict()==body
-        assert _frozen_provider(restored.to_dict()).to_dict()==body['provider']
+        assert frozen_provider(restored.to_dict()).to_dict()==body['provider']
         assert checks==[sha256(canonical(body['native_forecast'])).hexdigest()]
         # Even a newly sealed outer packet and row digest cannot substitute
         # synthetic temperatures for the immutable Google source.

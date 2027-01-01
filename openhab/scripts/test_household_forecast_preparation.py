@@ -356,7 +356,7 @@ def test_specialist_diagnostic_is_operator_only_and_preserves_numerical_receipt(
 
 @pytest.mark.parametrize('case', ['success','timeout','superseded','expired','wrong_delivery','budget','unconfirmed'])
 def test_delivery_can_confirm_only_current_forecast_once(energy_case,monkeypatch,case):
-    from household import state_confirmation as confirmation, state_projection_transport as transport
+    from household import state_confirmation_writer as confirmation, state_projection_transport as transport
     from household.state_publication import read_current
     from household import source_handoff_worker as worker
     c=energy_case.c

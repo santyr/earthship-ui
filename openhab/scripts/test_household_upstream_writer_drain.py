@@ -51,7 +51,7 @@ def test_thermal_preissue_deadline_still_refuses_during_drain(case,monkeypatch):
 def test_root_confirmation_drains_reader_without_changing_root_clock(tmp_path,monkeypatch):
     from test_household_state_publication import Publication
     from household.state_publication import publish_household_state,read_current
-    from household.state_confirmation import confirm_committed_state,read_confirmed_state
+    from household.state_confirmation_writer import confirm_committed_state,read_confirmed_state
     from household.state_fields import clock
     state=Publication().state();now=clock(state['published_at'])+timedelta(seconds=3)
     publish_household_state(state,store=tmp_path,expected_current_id=None,guard=lambda:None)

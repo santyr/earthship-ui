@@ -19,30 +19,6 @@ PREFIX_FIELDS = set('schema inputs_id input_snapshot_id source_receipt_sha256 pr
 POINT_FIELDS = set('at profile value_f source_sha256 model_sha256 admission_sha256 reason'.split())
 
 
-def make_parent(cycle, weather, thermal):
-    from .cycle_weather import CycleWeather
-    from .phased_weather import _slice
-    if type(cycle) is not CycleWeather:
-        raise ValueError('genuine common weather owner required')
-    prefix = cycle.prepare_near_term_inputs(weather)
-    session = cycle._phased_inputs
-    session._check()
-    body = session._stages[0]
-    if body['provider_snapshot_sha256'] == session.provider.to_dict()['provider_snapshot_sha256']:
-        provider = session.provider.to_dict()
-    else:
-        keys = list(dict.fromkeys(key for _, _, key in session._near))
-        provider = _slice(session.provider, [session._representatives[key] for key in keys], 'near_thermal_brackets').to_dict()
-    parent = dict(schema=PARENT_SCHEMA, thermal_inputs_id=thermal.to_dict()['inputs_id'],
-        prefix=prefix, provider=provider, production=body, numerical_policy=cycle.owner.policy,
-        runtime_manifest=session.value['authority']['runtime_manifest'],
-        solar_policy='unchanged_native_ending_hour_horizontal_mean', automatic_actuation=False)
-    parent['parent_id'] = identity(parent)
-    validate_parent(parent, thermal, weather)
-    session._check()
-    return loads(canonical(parent))
-
-
 def validate_parent(parent, thermal, weather):
     """Check original membership and projections without numerical inference."""
     try:
@@ -52,8 +28,8 @@ def validate_parent(parent, thermal, weather):
 
 
 def _validate_parent(parent, thermal, weather):
-    from .cycle_weather import FrozenWeatherInputs, _frozen_provider
-    from .thermal_inputs import FrozenThermalInputs
+    from .frozen_weather import FrozenWeatherInputs, frozen_provider
+    from .frozen_thermal import FrozenThermalInputs
     from .phased_weather import _profiles, _slice
     from weather_learning.contracts import finite
     if (type(thermal) is not FrozenThermalInputs or type(weather) is not FrozenWeatherInputs or
@@ -78,7 +54,7 @@ def _validate_parent(parent, thermal, weather):
     context = frozen['origin_contexts'].get('temperature')
     if context is not None and context['sensor_epoch'] != data['model_original']['candidate']['fit']['sensor_epochs']['outdoor']:
         raise ValueError('common outdoor sensor epoch differs')
-    full = _frozen_provider(frozen).to_dict()
+    full = frozen_provider(frozen).to_dict()
     if prefix['provider_sha256'] != full['provider_snapshot_sha256']:
         raise ValueError('original full weather provider required')
     profiles = [(p,b) for p,b,status in _profiles(full) if status == 'AVAILABLE']
@@ -95,7 +71,7 @@ def _validate_parent(parent, thermal, weather):
             any(clock(b['at'])-clock(a['at']) != timedelta(hours=1) for a,b in zip(points, points[1:]))):
         raise ValueError('complete common thermal interpolation brackets required')
     product = parent['production']; provider = parent['provider']
-    original_provider = _frozen_provider(frozen)
+    original_provider = frozen_provider(frozen)
     sliced_provider = _slice(original_provider, [(preferred,h) for h in body['hours'] if h['at'] in expected], 'near_thermal_brackets').to_dict()
     if canonical(provider) not in (canonical(full), canonical(sliced_provider)):
         raise ValueError('exact derived evaluation of the original selected profile required')
@@ -140,7 +116,7 @@ def _validate_parent(parent, thermal, weather):
 def replay_parent(parent, thermal, weather, *, guard):
     """Independent original weather inference, preserving the recorded clocks."""
     validate_parent(parent, thermal, weather)
-    from .cycle_weather import cycle_weather_runtime
+    from .weather_selection import cycle_weather_runtime
     from weather_learning.provider import ProviderSnapshot
     from weather_learning.production_training import ProductionBundle
     from weather_learning.probabilistic_issue import OriginContext
@@ -178,14 +154,14 @@ def conditioned_forcings(forcings, prefix, *, issue, initial_outdoor_f):
 def build_capture(model, thermal, weather, parent, *, published, guard):
     """Original serving/source/geometry gates, one unchanged model rollout."""
     import native_thermal_forecast as native
-    from .thermal_inputs import _geometry
+    from .frozen_thermal import replay_geometry
     from astro_geometry_series import NativeGeometrySeries
     from native_thermal_artifact import fit_profile
     validate_parent(parent, thermal, weather); data = thermal.to_dict()
     issue = clock(data['issue']); available = clock(data['inputs_available_by'])
     guard()
     candidate = native._serving_candidate(model.candidate, model.runtime, model.candidate['artifact_sha256'], issue, guard, model)
-    geometry = _geometry(data); inputs = data['inputs']
+    geometry = replay_geometry(data); inputs = data['inputs']
     if (not available <= issue <= clock(parent['prefix']['computed_at']) <= published < issue+timedelta(seconds=85) or
             type(geometry) is not NativeGeometrySeries or clock(inputs['origin_temperatures']['assessed_at']) > available):
         raise ValueError('causal original common thermal calculation required')

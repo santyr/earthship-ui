@@ -158,7 +158,7 @@ class _CaptureStandby:
     if not before<=self.clock()<self.target or not tick<=time.monotonic()<deadline:raise
 
 
-def run(*,state,view,profile_path,profile_sha256,observation_path,producer=None,publish=False,shared_state_store=None,shared_state_revision=None,shared_state_max_bytes=16*1024**2,shared_history_store=None,shared_weather_config=None,shared_baseline_advice=False,shared_openhab_projection=False,shared_extended_pv=False,shared_multiday_candidates=False,multiday_receipt_selection=None,source_handoff_store=None,shared_independent_capture=False,shared_independent_prepare=False,shared_common_capture=False,shared_common_prepare=False,shared_common_request_checkpoint=None,shared_thermal_weather_selection=None,shared_observations=False,shared_observation_request=None,shared_observation_capture=False,shared_outcome_thermal_config=None,clock=lambda:datetime.now(timezone.utc),guard=lambda:None):
+def run(*,state,view,profile_path,profile_sha256,observation_path,producer=None,publish=False,shared_state_store=None,shared_state_revision=None,shared_state_max_bytes=16*1024**2,shared_history_store=None,shared_weather_config=None,shared_baseline_advice=False,shared_openhab_projection=False,shared_extended_pv=False,shared_multiday_candidates=False,multiday_receipt_selection=None,source_handoff_store=None,shared_independent_capture=False,shared_independent_prepare=False,shared_common_capture=False,shared_common_prepare=False,shared_common_request_checkpoint=None,shared_thermal_weather_selection=None,shared_observations=False,shared_observation_request=None,shared_observation_capture=False,shared_outcome_thermal_config=None,shared_glazing_sha256=None,clock=lambda:datetime.now(timezone.utc),guard=lambda:None):
  from household_cycle_pressure import PublicationHeadroom
  if type(shared_baseline_advice) is not bool or shared_baseline_advice and shared_state_store is None:raise ValueError('explicit common-owner baseline advice selection required')
  if type(shared_extended_pv) is not bool or shared_extended_pv and shared_state_store is None:raise ValueError('extended PV requires the common state owner')
@@ -175,6 +175,9 @@ def run(*,state,view,profile_path,profile_sha256,observation_path,producer=None,
  if type(shared_independent_prepare) is not bool or shared_independent_prepare and not shared_independent_capture:raise ValueError('independent preparation requires pre-issue capture')
  if type(shared_common_capture) is not bool or shared_common_capture and (not shared_independent_capture or shared_independent_prepare):raise ValueError('common raw capture requires a separate explicit preissue phase')
  if type(shared_common_prepare) is not bool or shared_common_prepare and (not shared_independent_prepare or shared_common_capture):raise ValueError('common numerical preparation requires separate retained-input mode')
+ if shared_glazing_sha256 is not None and (not shared_common_prepare or not isinstance(shared_glazing_sha256,str)
+       or not re.fullmatch('[a-f0-9]{64}',shared_glazing_sha256)):
+  raise ValueError('a glazing selection requires a common forecast and exact identity')
  if shared_common_request_checkpoint is not None and (not shared_common_prepare or not isinstance(shared_common_request_checkpoint,str) or re.fullmatch('[a-f0-9]{64}',shared_common_request_checkpoint) is None):raise ValueError('explicit original common request checkpoint required')
  if shared_thermal_weather_selection is not None and not shared_common_capture:raise ValueError('thermal weather selection requires common raw capture')
  if type(shared_observations) is not bool or shared_observations and (not publish or shared_state_store is None):raise ValueError('observation mode requires the explicit published shared-state owner')
@@ -332,6 +335,14 @@ def run(*,state,view,profile_path,profile_sha256,observation_path,producer=None,
      with owner_exclusion.numerical(guard=source_guard),publication_temperature_reads(source_guard):
       yield
     capture_inputs=None;preparation=None
+    sunlight={}
+    binding=None
+    if shared_glazing_sha256 is not None:
+     from household.glazing_inputs import selected as select_glazing
+     source_guard()
+     glazing,binding=select_glazing(shared_glazing_sha256)
+     source_guard()
+     if glazing is not None:sunlight['solar_configuration']=glazing
     if shared_independent_capture:
      from household.source_handoff_worker import capture_selected_inputs,ForecastIntakePreparation
      if shared_independent_prepare:preparation=ForecastIntakePreparation(publication_owner=publication_owner,clock_now=clock,require_captured=shared_common_prepare,baseline_advice=shared_baseline_advice,
@@ -339,7 +350,7 @@ def run(*,state,view,profile_path,profile_sha256,observation_path,producer=None,
          read_retained_receipt=retry_reader,
          multiday_reserve=lambda size,*,guard:capacity(state,size+16384,write_buckets=('forecasts','packages'),guard=guard),
          numerical_scope=numerical_scope if shared_common_prepare else None,
-         publication_guard=None if not shared_common_prepare else owner_exclusion.require_held)
+         publication_guard=None if not shared_common_prepare else owner_exclusion.require_held,**sunlight)
      def capture_inputs(item):
       capture=capture_selected_inputs if preparation is None else preparation.capture
       return capture(item,selected=selected,profile_path=profile_path,profile_sha256=profile_sha256,
@@ -360,6 +371,16 @@ def run(*,state,view,profile_path,profile_sha256,observation_path,producer=None,
       # Keep the guarded acknowledgement refused; do not renew its opportunity
       # or infer whether a signal still exists after the failed operation.
       outcome['capture_dispatch']=dict(status='acknowledgement_failed',reason=type(error).__name__)
+     if binding is not None:outcome['glazing_inputs']=binding
+     if shared_openhab_projection and outcome_sources is not None:
+      try:
+       from household.day_review_delivery import after_delivery
+       status=after_delivery(outcome,outcome_sources,store=shared_state_store,started=started,clock_now=clock,
+          guard=delivery_guard,reserve=lambda size,*,guard:capacity(state,size,guard=guard))
+       if status is not None:outcome['day_review']=status
+      except (OSError,TimeoutError,ValueError,TypeError,KeyError,ArithmeticError):
+       # Retrospective scores cannot undo confirmation or block dispatch.
+       outcome['day_review']='deferred'
      return observed(outcome)
    if update is not None:return observed(update)
   current=read_current_originals(stage,observation_path,guard=check)
@@ -555,6 +576,7 @@ def main(argv=None):
  p.add_argument('--shared-history-max-segments',type=int,help='maximum number of active and retained history ledgers')
  p.add_argument('--shared-history-membership-pack',type=Path,help='explicit history membership archive directory')
  p.add_argument('--shared-history-membership-sha256',help='exact archive manifest SHA-256')
+ p.add_argument('--shared-glazing-sha256',help='opt in to read-only glass and sunlight products from this exact staged specification')
  p.add_argument('--shared-independent-prepare',action='store_true');p.add_argument('--shared-common-capture',action='store_true');p.add_argument('--shared-common-prepare',action='store_true');p.add_argument('--shared-common-request-checkpoint');p.add_argument('--shared-thermal-weather-selection',type=Path);p.add_argument('--shared-observations',action='store_true',help='acquire and publish physical observations through the existing shared owner without forecast inference');p.add_argument('--shared-observation-request',help='resume this exact retained observation request without acquiring new inputs');p.add_argument('--shared-observation-capture',action='store_true',help='retain observation inputs and signal separate existing-worker delivery');a=p.parse_args(argv);os.umask(0o077)
  if (a.multiday_receipt_selection is None)!=(a.multiday_receipt_selection_sha256 is None):
   p.error('paired receipt selection path and digest required')
@@ -588,7 +610,8 @@ def main(argv=None):
                                           manifest_sha256=a.shared_history_membership_sha256)
     history=leases.enter_context(catalog_history_writer(a.shared_history_catalog,
      max_segments=a.shared_history_max_segments,guard=lambda:None,membership_pack=membership_pack))
-   result=run(state=a.state,view=a.view,profile_path=a.profile,profile_sha256=a.profile_sha256,observation_path=a.observation,producer=producer,publish=a.publish,shared_state_store=a.shared_state_store,shared_state_revision=a.shared_state_revision,shared_state_max_bytes=a.shared_state_max_bytes,shared_history_store=history,shared_weather_config=a.shared_weather_config,shared_baseline_advice=a.shared_baseline_advice,shared_openhab_projection=a.shared_openhab_projection,shared_extended_pv=a.shared_extended_pv,shared_multiday_candidates=a.shared_multiday_candidates,multiday_receipt_selection=receipt_selection,source_handoff_store=a.source_handoff_store,shared_independent_capture=a.shared_independent_capture,shared_independent_prepare=a.shared_independent_prepare,shared_common_capture=a.shared_common_capture,shared_common_prepare=a.shared_common_prepare,shared_common_request_checkpoint=a.shared_common_request_checkpoint,shared_thermal_weather_selection=a.shared_thermal_weather_selection,shared_observations=a.shared_observations,shared_observation_request=a.shared_observation_request,shared_observation_capture=a.shared_observation_capture,shared_outcome_thermal_config=a.shared_outcome_thermal_config)
+   result=run(state=a.state,view=a.view,profile_path=a.profile,profile_sha256=a.profile_sha256,observation_path=a.observation,producer=producer,publish=a.publish,shared_state_store=a.shared_state_store,shared_state_revision=a.shared_state_revision,shared_state_max_bytes=a.shared_state_max_bytes,shared_history_store=history,shared_weather_config=a.shared_weather_config,shared_baseline_advice=a.shared_baseline_advice,shared_openhab_projection=a.shared_openhab_projection,shared_extended_pv=a.shared_extended_pv,shared_multiday_candidates=a.shared_multiday_candidates,multiday_receipt_selection=receipt_selection,source_handoff_store=a.source_handoff_store,shared_independent_capture=a.shared_independent_capture,shared_independent_prepare=a.shared_independent_prepare,shared_common_capture=a.shared_common_capture,shared_common_prepare=a.shared_common_prepare,shared_common_request_checkpoint=a.shared_common_request_checkpoint,shared_thermal_weather_selection=a.shared_thermal_weather_selection,shared_observations=a.shared_observations,shared_observation_request=a.shared_observation_request,shared_observation_capture=a.shared_observation_capture,shared_outcome_thermal_config=a.shared_outcome_thermal_config,
+      **({} if a.shared_glazing_sha256 is None else {'shared_glazing_sha256':a.shared_glazing_sha256}))
    # Add bounded observations to the existing result file, after publication.
    # Monitoring failure cannot erase or relabel a confirmed emission.
    if a.shared_state_store is not None:

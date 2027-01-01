@@ -19,7 +19,7 @@ def case(tmp_path,monkeypatch,request):
     import test_production_selection as selection
     import test_independent_weather_custody as custody
     mode=getattr(request,'param',False)
-    multiday=mode in ('multiday','multiday_expired','multiday_private_error')
+    multiday=mode in ('multiday','multiday_expired','multiday_private_error','multiday_sunlight')
     if multiday:
         import test_extended_pv_backbone as future_module
         import test_production_pv as pv
@@ -78,7 +78,17 @@ def case(tmp_path,monkeypatch,request):
     far=geometry(c,days=10,prepared_at=clock(native['available_by']),site=site)
     from household.source_handoff_worker import ForecastIntakePreparation,capture_forecast_inputs
     from household.forecast_graph import ForecastOpportunity
-    session=ForecastIntakePreparation(publication_owner=ForecastOpportunity(clock=c.args['clock_now'],guard=lambda:None),clock_now=c.args['clock_now'],
+    solar_configuration=None
+    if mode in ('sunlight','missing_sunlight','multiday_sunlight'):
+        from test_household_glazing import load
+        config,inventory=load()
+        config.update(confirmed_on='2001-01-01',effective_at='2001-01-02T00:00:00+00:00')
+        solar_configuration=dict(config=config,inventory=inventory)
+        if mode=='missing_sunlight':
+            def unavailable(*args,**kwargs):
+                raise ValueError('temporary optical support unavailable')
+            monkeypatch.setattr('household.solar_selection.prepare',unavailable)
+    session=ForecastIntakePreparation(solar_configuration=solar_configuration,publication_owner=ForecastOpportunity(clock=c.args['clock_now'],guard=lambda:None),clock_now=c.args['clock_now'],
         multiday_candidates=multiday,
         **(dict(extended_store=future['store'],extended_reserve=lambda n:None) if getattr(request,'param',False) else {}))
     if mode in ('multiday_expired','multiday_private_error'):
@@ -221,7 +231,7 @@ def test_negative_capacity_parent_and_rehashed_numerical_paths(case,tmp_path):
 
 @pytest.mark.parametrize('case',[True],indirect=True)
 def test_literal_extended_context_reuse_preserves_clock_and_caller_isolation(case,monkeypatch):
-    from household.cycle_weather import retained_weather_projections
+    from household.frozen_weather import retained_weather_projections
     original=extended._context;calls=[]
     def observed(*args,**kwargs):calls.append(True);return original(*args,**kwargs)
     monkeypatch.setattr(extended,'_context',observed)
@@ -252,3 +262,89 @@ def test_multiday_refusal_keeps_confirmed_forecast_and_bounded_diagnostic(case):
     assert diagnostic['frames'][-1]['function']=='refused_multiday'
     assert all('/' not in frame['module'] for frame in diagnostic['frames'])
     assert b'fixture-secret' not in canonical(result)
+
+
+@pytest.mark.parametrize('case', ['sunlight', 'missing_sunlight'], indirect=True)
+def test_sunlight_confirmation_is_optional_and_uses_selected_prefix(case):
+    from household.state_confirmation import read_confirmed_state
+    from household.state_publication import read_current
+    from household.forecast_originals import read_original
+    from household.state_archive_catalog import capture
+    from household.solar_selection import RULE
+    from household.preparation_contract import SUNLIGHT
+    from household.state_views import openhab_projection
+
+    store = case['c'].store
+    current = read_current(store)
+    marker, state = read_confirmed_state(store, current['state_id'], guard=lambda: None)
+    assert marker['issued'] and current == state and len(canonical(current)) <= 512*1024
+    forecast = state['forecast']
+    value = read_original(store, forecast)
+    assert value == case['value'] and value['schema'] == SUNLIGHT
+    assert forecast['component_status']['pv']['available']
+    assert forecast['component_status']['extended_pv']['available']
+    products = [p for p in forecast['products'] if p['model_id'] == RULE]
+    assert openhab_projection(state, now=marker['confirmed_at'], version=2)['state_id'] == state['state_id']
+    if case['mode'] == 'missing_sunlight':
+        assert value['sunlight'] is None and products == []
+        assert not forecast['component_status']['site_sunlight']['available']
+    else:
+        assert forecast['component_status']['site_sunlight']['available']
+        sunlight = value['sunlight']
+        first = sunlight['resource']
+        assert first['forecast_sha256'] == value['energy']['native_forecast']['forecast_sha256']
+        assert {'array_irradiation', 'horizontal_irradiation'} <= {p['target'] for p in products}
+        assert all(p['feature_set_id'] == first['solar_resource_id'] for p in products)
+        assert all(p['parent_ids'][0] == sunlight['selection_id'] for p in products)
+        assert all(clock(p['valid_until']) <= clock(forecast['valid_until']) for p in products)
+        assert case['owner'].solar.counts()['planes'] == 2
+    assert capture(store)
+    import json
+    import os
+    from pathlib import Path
+    import shutil
+    import subprocess
+    node = shutil.which('node')
+    if not node:
+        pytest.skip('consumer interoperability requires Node')
+    data = subprocess.check_output([node, 'tests/read-solar-issue.mjs', str(store/'current.json'),
+                                    marker['confirmed_at'], case['mode']],
+                                   cwd=Path(__file__).resolve().parents[2], timeout=8)
+    proof = json.loads(data)
+    assert proof['prior'] == bool(os.environ.get('EARTHSHIP_PREVIOUS_UI_TEST_ROOT'))
+    assert proof['support'] == (case['mode'] == 'sunlight')
+    assert 0 < proof['bytes'] <= 32768
+    print('consumer', proof, 'root', len(canonical(state)))
+
+
+@pytest.mark.parametrize('case', ['multiday_sunlight'], indirect=True)
+def test_sunlight_does_not_widen_battery_support_or_rewrite_a_scored_origin(case):
+    from datetime import timedelta
+    from household.state_publication import read_current
+    from household.forecast_views import select_state_product
+    from household.shared_energy_origin import read_shared_energy_origin
+    from household.shared_energy_outcomes import seal_shared_outcomes, replay_shared_outcomes
+    from test_household_shared_energy_outcomes import observations
+
+    store = case['c'].store
+    state = read_current(store)
+    original = read_shared_energy_origin(store,state['state_id'],guard=lambda:None)
+    at = original['publication_confirmed_at']
+    assert original['bundle_id'] == state['forecast']['bundle_id']
+    assert state['forecast']['component_status']['site_sunlight']['available']
+    pv, load, soc = (select_state_product(state,target=k,now=at)
+                     for k in ('potential_pv','household_demand','reported_soc'))
+    origin = clock(state['forecast']['origin'])
+    assert clock(pv['horizon_end'])>origin+timedelta(hours=72)
+    assert clock(load['horizon_end'])==clock(soc['horizon_end'])==origin+timedelta(hours=24)
+    assert select_state_product(state,target='reported_soc',now=soc['valid_until']) is None
+    before = case['owner'].solar.counts()
+    sealed = seal_shared_outcomes(store=store,state_id=state['state_id'],guard=lambda:None,
+                                  **observations(original))
+    one = sealed['output']['by_horizon']['1']
+    assert sealed['inputs']['forecast_origin']==original
+    assert one['soc']['status']==one['load']['status']=='scored'
+    assert not sealed['output']['automatic_actuation']
+    assert replay_shared_outcomes(sealed,store=store,guard=lambda:None)==sealed
+    assert before==case['owner'].solar.counts()
+    assert read_current(store)==state

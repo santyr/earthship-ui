@@ -5,8 +5,7 @@ from pathlib import Path
 import os,sqlite3,stat
 from .codec import canonical,identity
 from .state_fields import clock
-from .state_storage import require_private_directory
-from .state_archive_catalog import signature,MAX_FILE
+from .state_storage import require_private_directory, signature, MAX_ARCHIVE_FILE as MAX_FILE
 
 MAX_DATABASE_BYTES=512*1024**2
 

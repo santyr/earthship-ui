@@ -56,7 +56,12 @@ def test_native_gain_does_not_adjust_total_only_fallback_before_storage(owner_fi
  assert out['calibration_scope']=='raw_total_only_fallback'
  assert out['calibration_mode']=='raw_component_fallback'
  assert out['calibrated_potential_kwh']==out['raw_potential_kwh']
- assert out['profiled_storage']==out['uncalibrated_profiled_storage']
+ # Only the selected 24-hour forecast carries the between-hour events.
+ # This fixture has no extra turns. Every other field must agree exactly.
+ assert out['component_window']['projection']['steps']==out['component_window']['raw_projection']['steps']
+ raw=out['uncalibrated_profiled_storage']
+ assert 'native_turns' not in raw
+ assert out['profiled_storage']==dict(raw,native_turns=[])
 
 
 def test_selected_graph_reuses_pv_when_only_load_changes(owner_files,monkeypatch):

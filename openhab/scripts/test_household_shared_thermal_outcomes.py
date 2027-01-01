@@ -22,6 +22,12 @@ def test_shared_thermal_scores_replay_actual_queries_and_all_baselines(case,tmp_
         assert score['output']['errors_f']['model']==score['output']['predictions_f']['model']-75
         assert replay_shared_thermal_outcome(score,store=case[1].store,guard=lambda:None)==score
         assert calls['numeric']==0 and score['output']['automatic_actuation'] is False
+    # A byte-identical result cannot stand in for the original reader code.
+    wrong = deepcopy(score)
+    del wrong['runtime_manifest']['openhab/scripts/household/preparation_contract.py']
+    wrong['receipt_sha256'] = identity({k:v for k,v in wrong.items() if k!='receipt_sha256'})
+    with pytest.raises(ValueError, match='original shared thermal score/runtime'):
+        replay_shared_thermal_outcome(wrong, store=case[1].store, guard=lambda:None)
     bad=deepcopy(score);bad['output']['errors_f']['model']+=1
     bad['receipt_sha256']=identity({k:v for k,v in bad.items() if k!='receipt_sha256'})
     with pytest.raises(ValueError,match='replay differs'):replay_shared_thermal_outcome(bad,store=case[1].store,guard=lambda:None)

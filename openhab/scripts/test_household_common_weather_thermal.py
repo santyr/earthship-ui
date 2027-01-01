@@ -146,7 +146,7 @@ def test_common_numerical_original_preserves_enabled_advice(originals,tmp_path,m
 
 
 @pytest.mark.parametrize('failure',['remainder','thermal','prefix'])
-def test_common_weather_thermal_faults_preserve_independent_domains(originals,tmp_path,monkeypatch,request,failure):
+def test_common_weather_thermal_faults_preserve_independent_domains(originals,tmp_path,monkeypatch,request,failure,record_property):
     model, thermal, c, frozen, weather, owner, session, qualified, physical, value = prepare(originals,tmp_path,monkeypatch,request,failure=failure)
     assert value['thermal_status']['available'] == (failure == 'remainder')
     assert value['weather_status']['available'] == (failure != 'remainder')
@@ -156,6 +156,9 @@ def test_common_weather_thermal_faults_preserve_independent_domains(originals,tm
     if failure == 'remainder':
         assert replay_original(value,frozen,thermal_inputs=thermal,thermal_model=model,store=c.store)['numerical_values_identical']
     assert session.prepare(qualified) == value
+    record_property('story_H',canonical(dict(failure=failure,issue=state['forecast'],root=state['state_id'],
+                    projected=state['applicability'],original_status=value['thermal_status'],
+                    weather_status=value['weather_status'],observed_effect=None)).decode())
 
 
 def test_common_retained_advice_uses_original_forecast_snapshot(originals,tmp_path,monkeypatch,request):
@@ -246,3 +249,50 @@ def test_versioned_forcing_gap_preserves_weather_detail_and_no_extra_inference(o
     assert not any(p['target'] in ('outdoor_temperature','solar_radiation') for p in state['forecast']['products'])
     assert read_original(c.store,state['forecast'])==value
     assert c.rollout_calls==calls and c.weather_evaluation_keys==weather_calls
+
+
+def test_fresh_observation_reconsiders_comparison_without_reissuing_forecast(originals,tmp_path,monkeypatch,request,record_property):
+    """Exercise both actual workers and both immutable advice capsules."""
+    from household.decision_originals import read_confirmed_comparison
+    from household.observation_update import prepare_observation_update
+    from household.observation_update_storage import retain_observation_update
+    from household.observation_worker import consume
+    from household.state_publication import read_current
+    from test_household_energy_configuration import prepare as energy_settings
+    from test_household_model_snapshot import source_at
+
+    _, _, c, frozen, _, _, session, _, physical, original = prepare(
+        originals, tmp_path, monkeypatch, request, baseline_advice=True)
+    state = session.publish(physical_state=physical,store=c.store,maximum_store_bytes=16*1024**2)
+    guard = lambda: None
+    before = read_confirmed_comparison(c.store, state['state_id'], guard=guard)
+    assert before['scenarios'][1]['status'] == 'withheld'
+    calls = list(c.rollout_calls), list(c.weather_evaluation_keys)
+    from weather_learning.archive import Archive
+    def no_new_provider(*args, **kwargs):
+        pytest.fail("an observation update must consume the retained selection")
+    monkeypatch.setattr(Archive, "read", no_new_provider)
+    at = c.now[0] + timedelta(seconds=2)
+    receipt = source_at(at)
+    config = energy_settings(as_of=at, created_at=at, bank_available_at=at, topology_available_at=at)
+    args = dict(runtime_manifest=receipt['runtime_manifest'], producer_revision=state['producer_revision'])
+    update = prepare_observation_update(power_receipt=receipt, energy_configuration=config, **args,
+        expected_previous_state_id=state['state_id'], prepared_at=at.isoformat())
+    options = dict(store=c.store, guard=guard, clock_now=lambda:at)
+    retention = retain_observation_update(update, **options)
+    result = consume(retention=retention, history_store=None, baseline_advice=True, **args, **options)
+    assert result['status'] == 'observation_published'
+    current = read_current(c.store)
+    assert current['snapshot']['snapshot_id'] != state['snapshot']['snapshot_id']
+    assert canonical(current['forecast']) == canonical(state['forecast'])
+    after = read_confirmed_comparison(c.store, current['state_id'], guard=guard)
+    assert after['scenarios'][1]['status'] == 'revoked'
+    for old, new in zip(before['scenarios'], after['scenarios'], strict=True):
+        assert old['scenario_id'] == new['scenario_id'] and old['parent_id'] == new['parent_id']
+        assert old['comparison_id'] != new['comparison_id']
+    assert read_confirmed_comparison(c.store, state['state_id'], guard=guard) == before
+    assert read_original(c.store, current['forecast']) == original
+    assert calls == (c.rollout_calls, c.weather_evaluation_keys)
+    record_property('story_F',canonical(dict(issue=state['forecast'],before=before,after=after,
+                    old_snapshot=state['snapshot']['snapshot_id'],new_snapshot=current['snapshot']['snapshot_id'],
+                    new_weather_evaluations=0,observed_effect=None)).decode())

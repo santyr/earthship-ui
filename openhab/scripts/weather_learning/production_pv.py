@@ -21,6 +21,7 @@ from household_pv_components import MODEL_RULE,project_window_components
 ROOT=Path(__file__).resolve().parents[3]
 POLICY_PATH='docs/operations/weathernext3-capabilities/production-pv-policy.json'
 BASELINE_FILES=tuple('openhab/scripts/'+n for n in (
+ 'household/solar_planes.py','household/solar_resource.py','household/forecast_graph.py',
  'household_pv_components.py','household_pv_model.py','household_solar_horizon.py',
  'weather_learning/solar_components.py','weather_learning/native_solar_forecast.py',
  'weather_learning/solar_pairing.py','weather_learning/contracts.py','weather_learning/weights.py',
@@ -154,7 +155,7 @@ def fit_calibration(*,rows,context,cutoff,source_available_at,population_sha256,
         issued=False,physical_calibration_qualified=False,probability_claim=False,automatic_actuation=False)
     result=_freeze(ComponentCalibration,value,'calibration_sha256');_load(result.to_dict(),current=True);return result,True
 
-def project_calibrated(calibration,*,forecast,positions,system_raw,horizon_raw,measurement_cohort_sha256,power_policy_sha256,start,end,authorize):
+def project_calibrated(calibration,*,forecast,positions,system_raw,horizon_raw,measurement_cohort_sha256,power_policy_sha256,start,end,authorize,solar=None,guard=lambda:None):
     from .native_forecast import validate_native_forecast
     from .native_solar_forecast import SCHEMA as FORECAST_SCHEMA
     forecast=validate_native_forecast(forecast);origin=instant(forecast['origin'])
@@ -168,7 +169,7 @@ def project_calibrated(calibration,*,forecast,positions,system_raw,horizon_raw,m
         check=json.loads(canonical(body))
         if not callable(authorize) or authorize(check) is not True or check!=body:raise PermissionError('unchanged current component production owner required')
     owner();system=json.loads(system_raw);horizon=json.loads(horizon_raw)
-    raw=project_window_components(array=system['array'],forecast=forecast,positions=positions,start=start,end=end,timezone_name=context['timezone'],horizon_profile=horizon['profile'])
+    raw=project_window_components(array=system['array'],forecast=forecast,positions=positions,start=start,end=end,timezone_name=context['timezone'],horizon_profile=horizon['profile'],solar=solar,guard=guard)
     gain=body['model']['gain'];adjusted=json.loads(canonical(raw));adjusted.pop('projection_sha256')
     adjusted.update(schema='earthship-calibrated-native-component-pv/v1',calibration_sha256=body['calibration_sha256'],calibration_model_sha256=body['model']['model_sha256'],
         raw_projection_sha256=raw['projection_sha256'],raw_potential_pv_kwh=raw['potential_pv_kwh'])

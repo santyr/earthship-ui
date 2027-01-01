@@ -304,3 +304,11 @@ def test_scorer_change_during_source_verification_is_rejected(monkeypatch):
     monkeypatch.setattr(audit, 'verify_release', lambda *args: {})
     with pytest.raises(ValueError, match='changed during verification'):
         audit.installed_routes(REVISION, 'a' * 64)
+
+
+@pytest.mark.parametrize('name', [audit.ISSUER, audit.CAPTURE, audit.DELIVERY])
+def test_unselected_receiver_cannot_appear_in_current_release_inventory(name):
+    commands, units = selection()
+    commands[name] += ' --shared-glazing-sha256 ' + 'e'*64
+    with pytest.raises(ValueError, match='conflicting publication mode'):
+        audit.verify_routes(commands,units,STORE,REVISION)

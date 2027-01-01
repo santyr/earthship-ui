@@ -65,7 +65,7 @@ def _sync(root):
 def mark_ready(*,store,request_sha256,clock_now,guard,maximum_store_bytes):
     from .observation_request import read_request
     from .weather_originals import archive_size
-    from .state_publication import _write
+    from .state_storage import write_exclusive as _write
     if type(maximum_store_bytes) is not int or not 1<=maximum_store_bytes<=MAX_ARCHIVE_BYTES:
         raise ValueError('bounded observation dispatch archive required')
     root=Path(store);fd=_lock(root,guard);temp=root/('.pending-'+secrets.token_hex(16))

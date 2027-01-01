@@ -3,7 +3,8 @@ from contextlib import contextmanager,nullcontext
 from datetime import timedelta
 import time
 from .state_fields import clock
-from .source_handoff import read, unchanged, lease, ExecutionRuntimeMismatch, verified_runtime, verify_runtime_files, source_snapshot
+from .decision_originals import prepare as prepare_comparisons
+from .source_handoff import QualifiedForecastIntake, read, unchanged, lease, ExecutionRuntimeMismatch, verified_runtime, verify_runtime_files, source_snapshot
 from .weather_originals import retained_input_reads
 
 
@@ -80,36 +81,6 @@ def _source_runtime_binding(runtime,selected):
     return _UnchangedSources(paths,lambda:verify_runtime_files(runtime,stage=selected['stage'],deployment_sha256=selected['deployment_sha256']))
 
 
-class QualifiedForecastIntake:
-    """Consumer-created source qualification, never a caller-supplied boolean."""
-    __slots__=('_frozen','_reference','_source_check','_full_check','_evidence','_store','_input_bindings')
-    def __init__(self,*a,**kw):raise TypeError('only the source consumer can qualify forecast intake')
-    def __setattr__(self,*a):raise AttributeError('immutable source qualification')
-
-    @property
-    def frozen(self):return self._frozen
-
-    @property
-    def reference(self):
-        from .codec import loads
-        return loads(self._reference)
-
-    def evidence(self):
-        from .codec import loads
-        return loads(self._evidence)
-
-    def verify_source(self):
-        from .weather_originals import _input_blob_signature
-        self._source_check()
-        for path,signature in self._input_bindings:
-            if tuple(_input_blob_signature(path))!=signature:
-                raise ValueError('qualified pre-issue inputs changed')
-        return True
-
-    def verify(self):
-        self._full_check();return self.verify_source()
-
-
 def _qualified_intake(frozen,reference,*,store,snapshot,runtime,original_replay,source_check,full_check,now):
     from pathlib import Path
     from .codec import canonical,identity
@@ -146,12 +117,12 @@ def _advice_policy(store,*,now):
     except (OSError,ValueError):return {'approved':False,'reason':'policy_unavailable'},None,lambda:None
 
 
-def _advised_state(*,snapshot,forecast,history,previous_state,now,policy,baseline_advice,forecast_snapshot=None,history_checkpoint=False,outcome_update=None):
+def _advised_state(*,snapshot,forecast,history,previous_state,now,policy,baseline_advice,forecast_snapshot=None,history_checkpoint=False,outcome_update=None,comparisons=()):
     """Reuse selected trajectories and the preceding report, without inference."""
     from .advisories import coordinate_advice
     from .state_publication import assemble_household_state
     advice=None if forecast is None else coordinate_advice(snapshot=snapshot,forecast_bundle=forecast,
-        candidate_scenarios=[],capability_registry={},policy=policy,
+        candidate_scenarios=list(comparisons),capability_registry={},policy=policy,
         previous_report=None if previous_state is None else previous_state.get('advisories'),now=now,
         baseline_thermal_enabled=baseline_advice,forecast_snapshot=forecast_snapshot)
     return assemble_household_state(snapshot=snapshot,forecast=forecast,advisories=advice,
@@ -178,7 +149,7 @@ def _root_confirmation_status(store,state,*,guard):
 
 def _confirm_delivered_forecast(result,store,*,guard,clock_now,maximum_store_bytes):
     """Retry custody once, without rerunning preparation, publication or delivery."""
-    from .state_confirmation import confirm_committed_state
+    from .state_confirmation_writer import confirm_committed_state
     from .state_publication import read_current
     shared=result['shared_state']
     delivery=shared['openhab_projection']
@@ -216,7 +187,7 @@ def _confirm_delivered_forecast(result,store,*,guard,clock_now,maximum_store_byt
 
 class ForecastIntakePreparation:
     """One existing writer opportunity over pre-issue selections and originals."""
-    def __init__(self,*,publication_owner,clock_now,require_captured=False,baseline_advice=False,extended_store=None,extended_reserve=None,multiday_candidates=False,numerical_scope=None,publication_guard=None,read_retained_receipt=None,multiday_reserve=None):
+    def __init__(self,*,publication_owner,clock_now,require_captured=False,baseline_advice=False,extended_store=None,extended_reserve=None,multiday_candidates=False,numerical_scope=None,publication_guard=None,read_retained_receipt=None,multiday_reserve=None,solar_configuration=None):
         from .forecast_graph import ForecastOpportunity
         if not isinstance(publication_owner,ForecastOpportunity):raise ValueError('common forecast opportunity required')
         if type(require_captured) is not bool:raise ValueError('explicit retained capture requirement required')
@@ -234,6 +205,17 @@ class ForecastIntakePreparation:
         self._read_retained_receipt=read_retained_receipt
         if (extended_store is None)!=(extended_reserve is None) or extended_reserve is not None and not callable(extended_reserve):
             raise ValueError('existing extended PV store and capacity owner required')
+        # Optional receiver configuration is frozen before intake. Current
+        # installed readers and the v4 producer remain the default.
+        self._solar_configuration = None
+        if solar_configuration is not None:
+            from .glazing import specification
+            from .codec import canonical,loads
+            frozen_config = canonical(solar_configuration)
+            if len(frozen_config) > 32768:
+                raise ValueError('bounded glazing configuration required')
+            specification(**loads(frozen_config))
+            self._solar_configuration = frozen_config
         self._extended_store=extended_store;self._extended_reserve=extended_reserve;self._extension_binding=None
         self.require_captured=require_captured
         self.baseline_advice=baseline_advice
@@ -245,6 +227,7 @@ class ForecastIntakePreparation:
         self.thermal_failure=None
         self.extended_pv_failure=None
         self._candidate_state=None;self._advice_context=None;self._advice_forecast_snapshot=None
+        self._comparisons=[]
 
     def capture(self,item,**arguments):
         if self._capture is not None:
@@ -333,6 +316,7 @@ class ForecastIntakePreparation:
                     raise ValueError('original recovered advice selection differs')
                 self._advice_context=advice['inputs']['policy_context']
                 self._advice_forecast_snapshot=advice['inputs'].get('forecast_snapshot')
+                self._comparisons=advice['inputs']['candidate_scenarios']
             self._weather_evidence=None if self._prepared['weather'] is None else read_weather_original(arguments['store'],self._prepared['weather'])
             if component is not None:
                 component._origin=clock(self._prepared['energy']['issued_at'])
@@ -521,14 +505,27 @@ class ForecastIntakePreparation:
                     if weather_owner is not None:weather_owner.verify()
                     extension=None
                 if extension is not None:extension_status=dict(available=True,reason=None)
+            common.verify()
+            include_solar=(self._solar_configuration is not None and data['schema']=='earthship-frozen-forecast-intake/v3')
+            sunlight=None
+            if include_solar and component is not None and energy['component'] is not None:
+                from .solar_selection import prepare as prepare_sunlight
+                try:
+                    sunlight=prepare_sunlight(component.solar,energy,loads(self._solar_configuration),guard=common.verify)
+                except (ValueError,ArithmeticError,KeyError,TypeError):
+                    common.verify()
+                    component.verify()
             common.verify();completed=self.clock().isoformat()
+            if sunlight is not None and clock(energy['pv_valid_until'])<=clock(completed):
+                sunlight=None
             view=None if weather_prepared is None else weather_prepared['weather']
             from .state_cycle import THERMAL_FORCING_PROJECTION
             projection_contract=THERMAL_FORCING_PROJECTION if data['schema']=='earthship-frozen-forecast-intake/v3' else None
             bundle=bundle_from_independent_energy(snapshot=data['input_snapshot'],energy_snapshot=private,energy=energy,
                 available_at=completed,weather_view=view,thermal=thermal,
                 thermal_status=thermal_status if data['schema'] in ('earthship-frozen-forecast-intake/v2','earthship-frozen-forecast-intake/v3') else None,
-                extended_pv=extension,extended_pv_status=extension_status,projection_contract=projection_contract)
+                extended_pv=extension,extended_pv_status=extension_status,projection_contract=projection_contract,
+                sunlight=sunlight,expect_sunlight=include_solar)
             value=dict(schema='earthship-independent-forecast-preparation/v1',inputs_id=data['inputs_id'],input_retention=reference,
                 runtime_manifest=self._runtime,
                 source_qualification=qualified.evidence(),prepared_at=completed,energy_snapshot=private.to_dict(),energy=energy,
@@ -540,6 +537,9 @@ class ForecastIntakePreparation:
                 value.update(schema='earthship-independent-forecast-preparation/v2',thermal=thermal,thermal_status=thermal_status)
             if data['schema']=='earthship-frozen-forecast-intake/v3':
                 value.update(schema='earthship-independent-forecast-preparation/v4',extended_pv=extension,extended_pv_status=extension_status,projection_contract=projection_contract)
+            if include_solar:
+                from .preparation_contract import SUNLIGHT
+                value.update(schema=SUNLIGHT,sunlight=sunlight)
             value['preparation_id']=identity(value);common.verify()
             self._prepared=loads(canonical(value));self._bundle=bundle;self._weather_evidence=weather_evidence
             return self.prepared
@@ -587,7 +587,7 @@ class ForecastIntakePreparation:
         current=read_current(store)
         if current is not None and current['forecast']==bundle:
             read_original(store,bundle);check()
-            from .state_confirmation import confirm_committed_state
+            from .state_confirmation_writer import confirm_committed_state
             confirm_committed_state(store,current,clock_now=self.clock,guard=check,maximum_store_bytes=maximum_store_bytes)
             confirm_weather(current)
             return current
@@ -613,7 +613,10 @@ class ForecastIntakePreparation:
             now=self.clock().isoformat()
             if context is not None and physical_state['snapshot']['snapshot_id']!=bundle['input_snapshot_id']:
                 advice_snapshot=self._capture[0].to_dict()['input_snapshot']
+            self._comparisons=prepare_comparisons(snapshot=physical_state['snapshot'],forecast=bundle,
+                policy=policy,context=context,now=now,original=advice_snapshot,previous=physical_state,guard=check)
             state=_advised_state(snapshot=physical_state['snapshot'],forecast=bundle,history=physical_state['history'],
+                comparisons=self._comparisons,
                 previous_state=physical_state,now=now,policy=policy,baseline_advice=self.baseline_advice,forecast_snapshot=advice_snapshot)
         def checkpoint(candidate):
             if self._checkpoint is not None:
@@ -625,7 +628,8 @@ class ForecastIntakePreparation:
         try:
             committed=publish_household_state(state,store=store,expected_current_id=physical_state['state_id'],guard=check,
                 maximum_store_bytes=maximum_store_bytes,weather_evidence=self._weather_evidence,forecast_evidence=self._prepared,
-                advice_context=context,advice_baseline_enabled=self.baseline_advice,before_pointer=checkpoint,advice_forecast_snapshot=advice_snapshot,
+                advice_context=context,advice_scenarios=self._comparisons,advice_baseline_enabled=self.baseline_advice,
+                before_pointer=checkpoint,advice_forecast_snapshot=advice_snapshot,
                 confirm_publication=True,clock_now=self.clock)
             confirm_weather(committed)
             return committed
@@ -1352,7 +1356,7 @@ def _consume_locked(*,item,selected,shared_state_store,producer_revision,maximum
         if record['phase']=='prepared' and previous['forecast'] is not None and previous['forecast']['bundle_id']==record['candidate_bundle_id']:
             from .forecast_originals import read_original
             guard();unchanged(item);read_original(shared_state_store,previous['forecast'])
-            from .state_confirmation import confirm_committed_state
+            from .state_confirmation_writer import confirm_committed_state
             try:confirm_committed_state(shared_state_store,previous,clock_now=clock_now,guard=guard,maximum_store_bytes=maximum_store_bytes)
             except (OSError,ValueError,TimeoutError):pass
             return dict(status='independent_forecast_already_published',state_id=previous['state_id'],handoff_id=document['handoff_id'],
@@ -1418,7 +1422,7 @@ def _consume_locked(*,item,selected,shared_state_store,producer_revision,maximum
         state=previous;forecast=state['forecast'];history=state['history']
         # Recovery may follow a pointer commit whose marker write failed. Only
         # the still-selected root can be confirmed, using the actual owner clock.
-        from .state_confirmation import confirm_committed_state
+        from .state_confirmation_writer import confirm_committed_state
         try:confirm_committed_state(shared_state_store,state,clock_now=clock_now,guard=check,maximum_store_bytes=maximum_store_bytes)
         except (OSError,ValueError,TimeoutError):pass
     else:
@@ -1436,20 +1440,22 @@ def _consume_locked(*,item,selected,shared_state_store,producer_revision,maximum
         def physical_guard():
             check();advice_guard()
 
+        comparisons=prepare_comparisons(snapshot=snapshot.to_dict(),forecast=forecast,policy=policy,
+            context=advice_context,now=now,original=advice_snapshot,previous=previous,guard=physical_guard)
         def publish_physical(outcome_update):
             if policy is None:
                 candidate=assemble_household_state(snapshot=snapshot,forecast=forecast,advisories=None,
                     history=history,applicability={},previous_state=previous,now=now,
                     history_checkpoint=history_checkpoint,outcome_update=outcome_update)
             else:
-                candidate=_advised_state(snapshot=snapshot.to_dict(),forecast=forecast,history=history,
+                candidate=_advised_state(snapshot=snapshot.to_dict(),forecast=forecast,history=history,comparisons=comparisons,
                     previous_state=previous,now=now,policy=policy,baseline_advice=preparation.baseline_advice,
                     forecast_snapshot=advice_snapshot,history_checkpoint=history_checkpoint,outcome_update=outcome_update)
             return publish_household_state(candidate,store=shared_state_store,
                 expected_current_id=None if previous is None else previous['state_id'],
                 guard=physical_guard,maximum_store_bytes=maximum_store_bytes,
                 confirm_publication=True,clock_now=clock_now,
-                advice_context=advice_context if candidate['advisories'] is not None else None,
+                advice_context=advice_context if candidate['advisories'] is not None else None,advice_scenarios=comparisons,
                 advice_baseline_enabled=False if preparation is None else preparation.baseline_advice,
                 advice_forecast_snapshot=advice_snapshot,outcome_update=outcome_update)
 
@@ -1463,7 +1469,7 @@ def _consume_locked(*,item,selected,shared_state_store,producer_revision,maximum
                 outcome_status='attached' if offered_outcomes is not None else 'unchanged'
             except (OSError,ValueError,TimeoutError):
                 physical_guard();outcome_status='deferred'
-        from .state_outcome_checkpoint import OutcomeAttachmentUnavailable
+        from .state_outcome_store import OutcomeAttachmentUnavailable
         try:
             state=publish_physical(offered_outcomes)
         except OutcomeAttachmentUnavailable:

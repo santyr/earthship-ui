@@ -41,7 +41,7 @@ def _geometry(positions,start,end):
         cursor=instant(row['end'])
     return rows if cursor==end else None
 
-def reconstruct_hour(*,start,end,total_j_m2,direct_j_m2,positions,horizon_profile=None):
+def reconstruct_hour(*,start,end,total_j_m2,direct_j_m2,positions,horizon_profile=None,include_horizon=False):
     """Reconstruct one complete trailing UTC hour, retaining explicit failures.
 
     Geometry may use an origin-offset five-minute grid: intersect each retained
@@ -87,6 +87,8 @@ def reconstruct_hour(*,start,end,total_j_m2,direct_j_m2,positions,horizon_profil
             raw_ghi_w_m2=raw_bhi+raw_dhi,dni_w_m2=beam,bhi_w_m2=horizontal,dhi_w_m2=raw_dhi,
             ghi_w_m2=horizontal+raw_dhi,direct_beam_visible=visible,
             terrain_blocked=horizon_profile is not None and light and not visible))
+        if include_horizon:
+            segments[-1]['horizon_degrees'] = None if horizon_profile is None else skyline
     if any(row['raw_ghi_w_m2']>MAX_GHI_W_M2 for row in segments):return fallback('reconstructed_ghi_outside_bound')
     for key,expected in (('raw_bhi_w_m2',effective),('raw_dhi_w_m2',diffuse),('raw_ghi_w_m2',total)):
         actual=fsum(row[key]*dt for row,dt in zip(segments,seconds))

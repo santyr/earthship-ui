@@ -1,0 +1,34 @@
+{
+  "schema": "earthship-glazing-assumptions/v1",
+  "effective_at": "2026-12-30T15:43:08+00:00",
+  "confirmed_on": "2026-12-30",
+  "source": "owner_clear_double_pane_estimate",
+  "inventory": "earthship-shade-observation-inventory/v1",
+  "geometry": {
+    "schema": "earthship-advice-glazing/v2",
+    "basis": "operator_report",
+    "azimuth_degrees": 165.0,
+    "tilt_from_horizontal_degrees": 64.5,
+    "front_overhang": false
+  },
+  "clear_opening": {
+    "width_in": 32.0,
+    "slope_length_in": 88.0,
+    "includes_frames": false,
+    "uncertainty": "equal_clear_apertures_assumed"
+  },
+  "individual_openings": {},
+  "glazing": {
+    "source": "ASHRAE-140-2007-Addendum-b-Table-7-53-P100A",
+    "angle_step_degrees": 10,
+    "beam_shgc": [0.760, 0.759, 0.757, 0.751, 0.738, 0.708, 0.639, 0.495, 0.252, 0.0],
+    "hemispherical_shgc": 0.659,
+    "uncertainty": "reference_product_not_measured"
+  },
+  "albedo": 0.20,
+  "albedo_basis": "snow_free_sensitivity",
+  "daylight_open_pct_estimate": 75,
+  "covered_heat_fraction": null,
+  "physical_calibration_qualified": false,
+  "automatic_actuation": false
+}

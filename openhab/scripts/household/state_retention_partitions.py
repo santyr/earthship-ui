@@ -8,8 +8,8 @@ import re
 from .codec import canonical,loads,identity
 from .state_fields import clock,DIGEST
 from .state_retention import plan_retention,ROOT_KINDS
-from .state_storage import MAX_OBJECTS
-from .state_archive_catalog import MAX_FILE,MAX_TOTAL,MAX_CATALOG_OBJECTS
+from .state_storage import (MAX_OBJECTS, MAX_ARCHIVE_FILE as MAX_FILE,
+                            MAX_ARCHIVE_BYTES as MAX_TOTAL, MAX_CATALOG_OBJECTS)
 
 MAX_PARTITIONED_METADATA=4*MAX_FILE
 MAX_PARTITIONS=64

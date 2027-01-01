@@ -18,6 +18,12 @@ MAX_DIRECTORY_OBJECTS=327680
 # Supported explicit shared-archive ceiling; callers retain their existing defaults.
 # Changing the installed quota still requires an approved operational budget.
 MAX_ARCHIVE_BYTES=171798691840
+ARCHIVE_BUCKETS=('objects','weather-originals','weather-emissions','weather-blobs','advice-originals','state-emissions','observation-originals')
+MAX_ARCHIVE_FILE=16*1024**2
+# Paged read-only inventory includes aggregate charged originals plus bounded
+# uncharged root controls/interrupted evidence. Flat catalogs and local graph
+# planning retain MAX_OBJECTS; this does not enlarge producer directories.
+MAX_CATALOG_OBJECTS=MAX_ARCHIVE_OBJECTS+MAX_OBJECTS
 
 
 MAX_READER_DRAIN_SECONDS=2.0
@@ -182,3 +188,9 @@ def _discard_private_cache(fd):
     # production files and all original custody/signature checks are untouched.
     if hasattr(os,'posix_fadvise'):
         os.posix_fadvise(fd,0,0,os.POSIX_FADV_DONTNEED)
+
+
+def write_exclusive(path, encoded):
+    """Durable staged file. The caller owns lock, rename and directory fsync."""
+    fd=os.open(path,os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW,0o600)
+    with os.fdopen(fd,'wb') as stream:stream.write(encoded);stream.flush();os.fsync(stream.fileno())

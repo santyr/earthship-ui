@@ -18,7 +18,7 @@ OUTPUT=set('origin start end intervals computed_at model_id calibration_sha256 a
 
 
 def context(frozen,weather,*,assessed_at):
-    from .cycle_weather import _read_projection,_remember_projection
+    from .frozen_weather import _read_projection,_remember_projection
     key=canonical(dict(forecast=sha256(frozen.content).hexdigest(),weather=sha256(weather.content).hexdigest(),assessed_at=assessed_at))
     encoded=_read_projection('extended_context',key)
     if encoded is not None:

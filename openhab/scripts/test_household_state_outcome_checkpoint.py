@@ -7,8 +7,9 @@ from household.codec import identity, loads
 from household.state_archive_catalog import _summary
 from household.state_contracts import seal, validate_household_state
 from household.state_outcome_checkpoint import (
-    MAX_REPORTS, PAGE_SIZE, STATUS, encode_checkpoint, read_checkpoint,
+    MAX_REPORTS, PAGE_SIZE, STATUS, encode_checkpoint,
 )
+from household.state_outcome_store import read_checkpoint
 from household.state_publication import assemble_household_state, publish_household_state, read_current
 from household.weather_originals import encode_input_blob
 from test_household_state_contracts import NOW, snapshot

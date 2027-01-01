@@ -1,11 +1,12 @@
 """Explicit storage capability does not change installed/default budgets."""
 from datetime import timedelta
 import inspect
+import os
 import pytest
 from household.state_storage import MAX_ARCHIVE_BYTES,MAX_OBJECTS,MAX_ARCHIVE_OBJECTS
 from household.state_publication import publish_household_state,read_current
 from household.state_monitoring import audit_state_archive
-from household.state_confirmation import confirm_committed_state,read_confirmed_state
+from household.state_confirmation_writer import confirm_committed_state,read_confirmed_state
 from household.state_fields import clock
 from test_household_state_publication import Publication
 
@@ -60,20 +61,41 @@ def test_combined_packed_and_loose_limit_counts_append_at_boundary(tmp_path):
         _check_packed_archive_limits(tmp_path,reserve=2,**args)
 
 
-def _metadata_padding(root,count):
-    # Quota-only synthetic entries; no claim that these empty files are replay
-    # originals. The inventory admission path reads their metadata only.
-    folders=[root/'weather-blobs',root/'weather-originals',root/'advice-originals']
-    for folder in folders:folder.mkdir(mode=0o700)
-    for index in range(count):
-        folder=folders[index%len(folders)]
-        path=folder/(f'{index:064x}'+'.json');path.touch(mode=0o600)
-    return folders
+@pytest.fixture
+def quota_entries(tmp_path):
+    # Keep the real count and independent inodes. Pytest keeps several whole
+    # test directories, so remove only this fixture's artificial entries on
+    # teardown. Avoid retaining hundreds of thousands of Paths at once.
+    folders = [tmp_path / name for name in ('weather-blobs', 'weather-originals', 'advice-originals')]
+    for folder in folders:
+        folder.mkdir(mode=0o700)
+
+    def populate(count):
+        for index in range(count):
+            folder = folders[index % len(folders)]
+            name = f'{index:064x}.json'
+            fd = os.open(folder / name, os.O_CREAT | os.O_WRONLY | os.O_EXCL, 0o600)
+            os.close(fd)
+        return folders
+
+    yield populate
+    for folder in folders:
+        with os.scandir(folder) as entries:
+            for entry in entries:
+                os.unlink(entry.path)
+
+
+def entry_count(folders):
+    count = 0
+    for folder in folders:
+        with os.scandir(folder) as entries:
+            count += sum(1 for _ in entries)
+    return count
 
 
 @pytest.mark.parametrize('count',[196608,344064,491520])
-def test_publication_and_confirmation_cross_old_object_ceiling(tmp_path,count):
-    folders=_metadata_padding(tmp_path,count)
+def test_publication_and_confirmation_cross_old_object_ceiling(tmp_path,count,quota_entries):
+    folders=quota_entries(count)
     sample=next(folders[0].iterdir());before=sample.stat()
     state=Publication().state();now=clock(state['published_at'])+timedelta(seconds=1)
     publish_household_state(state,store=tmp_path,expected_current_id=None,
@@ -82,21 +104,21 @@ def test_publication_and_confirmation_cross_old_object_ceiling(tmp_path,count):
     marker,original=read_confirmed_state(tmp_path,state['state_id'],guard=lambda:None)
     assert original==read_current(tmp_path)==state
     assert marker['confirmed_at']==now.isoformat()
-    assert sum(len(list(f.iterdir())) for f in folders)==count and sample.read_bytes()==b''
+    assert entry_count(folders)==count and sample.read_bytes()==b''
     assert sample.stat().st_mtime_ns==before.st_mtime_ns
     report=audit_state_archive(tmp_path,maximum_store_bytes=MAX_ARCHIVE_BYTES,now=now.isoformat())
     assert report['used_objects']>count and report['remaining_objects']>0
 
 
-def test_new_finite_object_ceiling_refuses_before_pointer(tmp_path):
-    folders=_metadata_padding(tmp_path,688128)
+def test_new_finite_object_ceiling_refuses_before_pointer(tmp_path,quota_entries):
+    folders=quota_entries(688128)
     sample=next(folders[0].iterdir());before=sample.stat()
     state=Publication().state()
     with pytest.raises(ValueError,match='object-count budget exhausted'):
         publish_household_state(state,store=tmp_path,expected_current_id=None,
             guard=lambda:None,maximum_store_bytes=MAX_ARCHIVE_BYTES)
     assert read_current(tmp_path) is None
-    assert sum(len(list(f.iterdir())) for f in folders)==688128 and sample.read_bytes()==b''
+    assert entry_count(folders)==688128 and sample.read_bytes()==b''
     assert sample.stat().st_mtime_ns==before.st_mtime_ns
 
 

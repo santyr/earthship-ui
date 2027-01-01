@@ -7,6 +7,7 @@ from datetime import timedelta
 from pathlib import Path
 from hashlib import sha256
 from .codec import canonical,loads,identity
+from .outcome_runtime import reader_manifest
 from .state_fields import clock
 from .shared_thermal_origin import read_shared_thermal_origin,POPULATION,HORIZONS
 
@@ -15,15 +16,13 @@ MAX_BYTES=2*1024**2
 
 
 def runtime_manifest():
-    root=Path(__file__).resolve().parents[1]
-    names=('household/shared_thermal_outcomes.py','household/shared_thermal_origin.py',
-        'household/state_confirmation.py','household/forecast_originals.py','household/weather_originals.py',
-        'household/codec.py','household/state_fields.py','household/forecast_views.py',
-        'native_thermal_score.py','thermal_model/recent_cycles.py','thermal_model/temperature_history.py',
-        'thermal_model/runtime_bundle.py','thermal_model/forcing_capture.py','thermal_model/origin_capture.py',
-        'weather_temperature_sources.py','weather_temperature_source_segments.py',
-        'weather_temperature_history.py','weather_temperature_evidence.py')
-    return {'openhab/scripts/'+name:sha256((root/name).read_bytes()).hexdigest() for name in names}
+    return reader_manifest((
+        'household/shared_thermal_outcomes.py', 'household/shared_thermal_origin.py',
+        'native_thermal_score.py', 'thermal_model/recent_cycles.py', 'thermal_model/temperature_history.py',
+        'thermal_model/runtime_bundle.py', 'thermal_model/forcing_capture.py', 'thermal_model/origin_capture.py',
+        'weather_temperature_sources.py', 'weather_temperature_source_segments.py',
+        'weather_temperature_history.py', 'weather_temperature_evidence.py',
+    ))
 
 
 def _queries(paths,guard):

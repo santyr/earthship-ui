@@ -52,7 +52,7 @@ def payload_assignment(row,rules,payload,*,validate):
             from .source_handoff import FrozenForecastIntake
             FrozenForecastIntake(payload)
         elif schema.startswith('earthship-frozen-cycle-weather-inputs/'):
-            from .cycle_weather import FrozenWeatherInputs
+            from .frozen_weather import FrozenWeatherInputs
             FrozenWeatherInputs(payload)
         elif schema in OBSERVATION_ANCHORS:
             _validate_observation_payload(schema,payload,value)

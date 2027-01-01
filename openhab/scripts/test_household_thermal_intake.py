@@ -155,8 +155,9 @@ def weather_thermal_case(originals,tmp_path,monkeypatch,request):
     monkeypatch.setattr(native,'ISSUE',origin)
     _,_,_,model,inputs,kwargs,_=native.context(root,originals,monkeypatch)
     inputs['forecast']=forcing
-    signature=thermal_api._signature
-    monkeypatch.setattr(thermal_api,'_signature',lambda p:signature(p)[:3]+[0,0])
+    import household.frozen_thermal as capsule
+    signature=capsule.source_signature
+    monkeypatch.setattr(capsule,'source_signature',lambda p:signature(p)[:3]+[0,0])
     from household.codec import loads
     selected_model=loads(model._selection._encoded)
     producer={key:selected_model[key] for key in ('stage','deployment_sha256')}

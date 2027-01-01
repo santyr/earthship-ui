@@ -27,7 +27,7 @@ selection = {
 MODES = set('''--shared-forecasts --shared-observations --shared-dispatch-observations --shared-observation-capture
 --shared-common-prepare --shared-dispatch-common-prepare --shared-common-capture
 --shared-compatibility-offer --shared-compatibility-reader-archive --shared-state-store
---shared-openhab-projection --publish --component-publish'''.split())
+--shared-openhab-projection --shared-glazing-sha256 --publish --component-publish'''.split())
 WORKERS = {word for words in selection.values() for word in words if word.endswith('.py')}
 
 
