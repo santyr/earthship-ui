@@ -292,3 +292,80 @@ def test_snooze_entered_before_capture_expires_before_becoming_known(paths, tmp_
     assert projection(paths, head, ledger, as_of=AT, known_at=AT) == ()
     response, = projection(paths, head, ledger, as_of=FIRST, known_at=FIRST)
     assert not response['snooze_active']
+
+
+@pytest.fixture
+def recommendation():
+    from pathlib import Path
+    from household.codec import loads
+
+    fixture = Path(__file__).resolve().parents[2]/'tests/fixtures/household-advice-v1.json'
+    report = loads(fixture.read_bytes())
+    rec, = report['recommendations']
+    entry = dict(ROW, report_id=report['report_id'], recommendation_id=rec['recommendation_id'],
+                 episode_id=rec['episode_id'], at=rec['decision_at'])
+    return report, entry
+
+
+def linked(paths, head, ledger, report, *, known_at=FIRST, as_of=LATE):
+    from household.operator_receipts import read_report_responses
+
+    return read_report_responses(report, paths[1], ledger.directory, expected=head,
+                                 history=ledger.references(), guard=guard, as_of=as_of,
+                                 known_at=known_at, max_segments=3)
+
+
+def test_exact_offer_only_and_no_physical_credit(paths, tmp_path, recommendation):
+    report, entry = recommendation
+    renewed = dict(entry, report_id='d'*64, event_id='renewed')
+    head, ledger = populate(paths, tmp_path, entry, renewed)
+    # These operator records become known much later than the short offer.
+    assert linked(paths, head, ledger, report, known_at=AT) == ()
+    assert len(projection(paths, head, ledger)) == 2
+    result, = linked(paths, head, ledger, report)
+    assert result['kind'] == 'report_action_taken'
+    assert result['report_id'] == report['report_id']
+    assert result['evidence_class'] == 'operator_report'
+    assert result['physical_outcome'] == 'unknown'
+    assert result['event_at'] == entry['at']
+    assert result['available_at'] == FIRST
+
+
+@pytest.mark.parametrize('field', ['recommendation_id', 'episode_id'])
+def test_matching_report_requires_both_identifiers(paths, tmp_path, recommendation, field):
+    report, entry = recommendation
+    head, ledger = populate(paths, tmp_path, dict(entry, **{field: 'a'*64}))
+    with pytest.raises(ValueError, match='original recommendation'):
+        linked(paths, head, ledger, report)
+
+
+@pytest.mark.parametrize('early', [False, True])
+def test_entry_requires_unexpired_advice(paths, tmp_path, recommendation, early):
+    report, entry = recommendation
+    at = '2026-09-29T23:33:22Z' if early else report['recommendations'][0]['valid_until']
+    head, ledger = populate(paths, tmp_path, dict(entry, at=at))
+    with pytest.raises(ValueError, match='outside original recommendation validity'):
+        linked(paths, head, ledger, report)
+
+
+def test_no_inference_across_reports_or_cutoffs(paths, tmp_path, recommendation):
+    report, entry = recommendation
+    head, ledger = populate(paths, tmp_path, dict(entry, report_id='e'*64))
+    assert linked(paths, head, ledger, report) == ()
+    for field in ('as_of', 'known_at'):
+        with pytest.raises(ValueError, match='after review cutoff'):
+            linked(paths, head, ledger, report, **{field: '2026-09-29T23:33:22Z'})
+    with pytest.raises(ValueError, match='report identity differs'):
+        linked(paths, head, ledger, dict(report, report_id='e'*64))
+    with pytest.raises(ValueError, match='human-only advice'):
+        linked(paths, head, ledger, dict(report, automatic_actuation=True))
+
+
+def test_numerical_reencoding_never_repairs_an_original(paths, tmp_path, recommendation):
+    report, entry = recommendation
+    head, ledger = populate(paths, tmp_path, entry)
+    baseline = report['recommendations'][0]['baseline']
+    assert type(baseline['state']) is float and baseline['state'] == 0.0
+    baseline['state'] = 0
+    with pytest.raises(ValueError, match='recommendation identity differs'):
+        linked(paths, head, ledger, report)

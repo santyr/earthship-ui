@@ -114,3 +114,22 @@ def test_middleware_feedback_to_corrected_history(tmp_path):
     with pytest.raises(ValueError, match='operator capture head changed'):
         segmented(190, 190, capture=first)
     assert journal.read_bytes() == corrected
+
+    # The refreshed recommendation can have the same episode. Check the
+    # exact original, including an undo first captured after the offer expired.
+    issued = (owner/'advice.json').read_bytes()
+    assert issued == (here.parent/'tests/fixtures/household-advice-v1.json').read_bytes()
+    report = json.loads(issued)
+
+    def linked(event, known):
+        return receipts.read_report_responses(
+            report, chain, split, expected=head, history=complete, segmented=True,
+            as_of=moment(event), known_at=moment(known), **options)
+
+    assert linked(10, 9) == ()
+    assert linked(10, 10) == early
+    assert linked(181, 189) == segmented(181, 189)
+    assert linked(181, 190) == segmented(181, 190)
+    assert [r['kind'] for r in linked(190, 190)] == ['snooze', 'acknowledge', 'dismiss']
+    assert all(r['physical_outcome'] == 'unknown' for r in linked(190, 190))
+    assert journal.read_bytes() == corrected

@@ -11,13 +11,16 @@ const [checkout, directory, phase] = process.argv.slice(2)
 assert.ok(directory.startsWith(await realpath(tmpdir()) + '/') && await realpath(directory) === directory)
 assert.equal((await stat(directory)).mode & 0o777, 0o700)
 assert.ok(['initial','correction'].includes(phase))
-const fixture = JSON.parse(await readFile(join(checkout,'tests/fixtures/household-advice-v1.json')))
+// Preserve the original producer's numerical representation and report digest.
+// JSON.stringify would change a retained 0.0 to 0.
+const original = await readFile(join(checkout,'tests/fixtures/household-advice-v1.json'))
+const fixture = JSON.parse(original)
 const { householdAdvicePlugin } = await import(pathToFileURL(resolve(checkout,'src/lib/household/adviceServer.js')))
 const source = join(directory, 'advice.json')
 const events = join(directory, 'advice-feedback.json')
 const at = Date.parse(fixture.evaluated_at)
 let delta = 0
-if (phase === 'initial') await writeFile(source, JSON.stringify(fixture), {mode:0o600, flag:'wx'})
+if (phase === 'initial') await writeFile(source, original, {mode:0o600, flag:'wx'})
 let handler, posts = 0
 const app = householdAdvicePlugin({directory, now: () => at + delta})
 app.configureServer({middlewares: {use (fn) {handler = fn}}})

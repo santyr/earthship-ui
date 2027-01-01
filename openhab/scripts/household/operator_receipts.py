@@ -174,3 +174,38 @@ def read_responses(receipts, directory, *, expected, history, as_of, known_at,
                       physical_outcome='unknown', snooze_until=row['snooze_until'],
                       snooze_active=row['kind']=='snooze' and event_time < clock(row['snooze_until']))
                  for e, row in visible if row['kind'] != 'undo' and e['event_id'] not in corrected)
+
+
+def read_report_responses(report, receipts, directory, *, expected, history, as_of, known_at,
+                          max_segments, guard, segmented=False, membership_pack=None):
+    """Return visible human entries for one original directional advice report.
+
+    The journal can span reports, including a renewed offer in the same
+    episode. Match the exact original before interpreting an entry. Use its
+    event time for validity. Capture and later undo can follow expiry.
+
+    This is historical evidence only. An empty result says nothing about
+    delivery, refusal or adherence. No entry establishes a physical outcome,
+    a response to a shadow scenario, or what would have happened otherwise.
+    """
+    from .advice.contracts import validate_report
+
+    guard()
+    validate_report(report)
+    if clock(report['evaluated_at']) > min(clock(as_of), clock(known_at)):
+        raise ValueError('original advice evaluated after review cutoff')
+    recommendations = {r['recommendation_id']: r for r in report['recommendations']}
+    responses = read_responses(receipts, directory, expected=expected, history=history,
+                               as_of=as_of, known_at=known_at, max_segments=max_segments,
+                               guard=guard, segmented=segmented, membership_pack=membership_pack)
+    matched = []
+    for row in responses:
+        if row['report_id'] != report['report_id']:
+            continue
+        rec = recommendations.get(row['recommendation_id'])
+        if rec is None or rec['episode_id'] != row['episode_id']:
+            raise ValueError('operator entry does not match original recommendation')
+        if not clock(rec['decision_at']) <= clock(row['event_at']) < clock(rec['valid_until']):
+            raise ValueError('operator entry outside original recommendation validity')
+        matched.append(row)
+    return tuple(matched)
