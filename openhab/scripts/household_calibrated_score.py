@@ -261,10 +261,12 @@ def _candidate_work(*,state,clock,guard,deadline,source_reads,shared_store=None,
                 def retained_packets(target):
                     return retained_source_packets(owner_store=state, shared_store=shared_store,
                                                    target=target, now=clock(), guard=guard)
-                # Both passes run within the same worker lock. Cache only the
-                # pending requirement, never an original report or its packets.
+                # All passes hold the same worker lock. The direct fallback
+                # may discover new origins. Reuse only matching references at
+                # a nondecreasing clock, and reopen any selected original.
+                options['verified_pending'] = {}
                 retained_options = dict(options, connect=None, retained_packets=retained_packets,
-                                        scan_ready_retained=bool(source_reads), verified_pending={})
+                                        scan_ready_retained=bool(source_reads))
                 reused = schedule_candidates(**retained_options)
                 if source_reads or reused['status'] != 'deferred_existing_source_window':
                     # Finish retained scoring first. The bounded discovery pass

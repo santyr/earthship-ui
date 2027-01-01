@@ -977,3 +977,48 @@ def test_stale_priority_pin_cannot_monopolize_later_discoveries(tmp_path, monkey
         assert calls[0] == offer and calls[2:] == names[2*batch:2*batch+2]
         assert index['cursor'] == calls[-1]
     assert calls[1] == second and set(index['origins']) == {'old'}
+
+@pytest.mark.parametrize('mature',[False, True])
+def test_shared_fallback_reuses_only_pending_requirements_under_the_same_lock(
+        scheduled, tmp_path, monkeypatch, mature):
+    """A second pass reads the chosen packets again, never every original."""
+    import component_household_worker
+    import household_calibrated_score as scorer
+    import household_capture
+    import household_battery_source
+    import household_ac_load_window
+    from household import energy_configuration_capture, multiday_schedule as schedule, shared_energy_schedule
+
+    args, data, calls = scheduled
+    owner = args['owner_store']
+    schedule.discover(owner_store=owner, guard=lambda:None, reserve=lambda _:None)
+    monkeypatch.setattr(Path, 'home', lambda: tmp_path)
+    monkeypatch.setattr(component_household_worker, 'capacity', lambda *a, **kw: None)
+    monkeypatch.setattr(household_capture, '_connection', lambda *a, **kw: args['connect'])
+    monkeypatch.setattr(household_battery_source, 'fetch_endpoint', args['fetch_endpoint'])
+    monkeypatch.setattr(household_ac_load_window, 'capture_hour', args['capture_hour'])
+    monkeypatch.setattr(energy_configuration_capture, 'collect_configuration', args['collect_configuration'])
+    monkeypatch.setattr(shared_energy_schedule, 'retained_source_packets', lambda **kw:(None, None))
+    original = schedule._read_scheduled_origin
+    reads = []
+    def observe(*args):
+        reads.append(args[1])
+        return original(*args)
+    monkeypatch.setattr(schedule, '_read_scheduled_origin', observe)
+    now = data['assessed_at'] if mature else clock(data['state']['published_at']) + timedelta(minutes=30)
+    def acquire():
+        return scorer._candidate_work(state=owner, clock=lambda:now, guard=lambda:None,
+            deadline=time.monotonic()+75, source_reads=0, shared_store=tmp_path/'shared')
+
+    result = acquire()
+    assert result.get('source_queries') == int(mature), result
+    if mature:
+        assert result['status']=='candidate_outcome_retained' and result['horizon_hours']==1
+        assert calls==[('soc',1)]
+        assert len(reads)==2 and reads[0]==reads[1]
+    else:
+        assert result['status']=='awaiting_mature_candidate'
+        assert len(reads)==1 and not calls
+        # A later invocation cannot skip validation, even with identical clocks.
+        assert acquire()['status']=='awaiting_mature_candidate'
+        assert len(reads)==2 and reads[0]==reads[1]
