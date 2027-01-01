@@ -17,13 +17,19 @@ def queried(tmp_path,monkeypatch,originals,*,history='available',hours=1):
     capture,receipts,k=issued(tmp_path,monkeypatch,originals)
     origin=forecast.persist(tmp_path,capture)
     epoch=capture['candidate']['fit']['sensor_epochs']['air']
+    queries=temperature_queries(tmp_path,issue=ISSUE,epoch=epoch,history=history,hours=hours)
+    return dict(capture_path=str(origin),receipts=receipts,**queries,**k)
+
+
+def temperature_queries(tmp_path, *, issue, epoch, history='available', hours=1):
+    """Build observations independently of the owner's forecast capture format."""
     stream,model,sensor=STREAMS['air'];policy=TemperaturePolicy(model,sensor,**POLICY)
-    target=ISSUE+timedelta(hours=hours);assessed=target+timedelta(minutes=10)
+    target=issue+timedelta(hours=hours);assessed=target+timedelta(minutes=10)
     paths=[];grid=[];selected=None;whole={}
     first=2 if hours==24 else 1
     lags=range(first,first+7) if history=='available' else range(first,32)
     for lag in [*lags,0]:
-        targets=[shifted_clock(ISSUE,lag),shifted_clock(target,lag)] if lag else [target]
+        targets=[shifted_clock(issue,lag),shifted_clock(target,lag)] if lag else [target]
         rows=[]
         for index,at in enumerate(targets):
             if history=='missing' and lag:continue
@@ -35,14 +41,15 @@ def queried(tmp_path,monkeypatch,originals,*,history='available',hours=1):
             collector.observe({'model':model,'id':str(sensor),MODELS[model][1]:str(value)})
             whole[at]=(at-timedelta(seconds=20),json.dumps(collector.snapshot()))
             rows.append(whole[at])
-        packet=build_temperature_source(rows=rows,targets=targets,assessed_at=ISSUE if lag else assessed,stream=stream,policy=policy,sensor_epoch=epoch)
+        packet=build_temperature_source(rows=rows,targets=targets,assessed_at=issue if lag else assessed,stream=stream,policy=policy,sensor_epoch=epoch)
         paths.append(str(write_compressed_temperature_source(tmp_path,packet)))
         values=json.loads(json.dumps(replay_temperature_source(packet),default=lambda v:v.isoformat()))
         if lag:
             seen={row[0] for row in grid}
             grid.extend(row for row in values if row[0] not in seen)
         else:selected=values[0][1]
-    return dict(capture_path=str(origin),receipts=receipts,outcome=selected,recent_cycle_grid=grid,source_paths=paths,horizon_hours=hours,assessed_at=assessed,**k)
+    return dict(outcome=selected,recent_cycle_grid=grid,source_paths=paths,
+                horizon_hours=hours,assessed_at=assessed)
 
 
 def build(args):return api().build_source_score(**args)
